@@ -34,18 +34,20 @@ var rootCmd = &cobra.Command{
 	Use:          "ravnd",
 	SilenceUsage: true,
 	Short:        "Ravnd Node - Non-custodial Security Log Analysis",
-	Long: `Ravnd Node is a thick-client security log analysis tool.
+	Long: `Ravnd collects security logs from your machines and keeps them on your own hardware.
 
-Your logs stay on your machine. Only metadata flows to the cloud.
-AI analysis happens locally through MCP (Model Context Protocol).
+Ravnd agents send logs to this server over TLS with a per-agent token.
+Ravnd parses them and stores them in a local SQLite database. You search
+them from the command line, or from an AI assistant through MCP
+(Model Context Protocol). Your logs do not leave your machine.
 
 Features:
-  - Local SQLite storage with WAL mode
-  - Syslog/HTTP/TCP/File receivers
-  - LogQL query language
-  - MCP server for AI integration
-  - OAuth device flow authentication
-  - Minimal telemetry (aggregates only)`,
+  - Local SQLite storage
+  - Log ingest from ravnd agents (pinned TLS, one token per agent)
+  - Parsers for syslog, journald, nginx and Suricata logs
+  - Label and text search from the command line
+  - MCP server for AI assistants
+  - Optional telemetry: off by default, sends only aggregate counts`,
 	Version: fmt.Sprintf("%s (commit: %s, built: %s)", version, commit, buildDate),
 }
 
@@ -119,7 +121,6 @@ func init() {
 	rootCmd.AddCommand(initCmd)
 
 	startCmd.Flags().IntVar(&startPort, "port", 8080, "API server port")
-	startCmd.Flags().IntVar(&startSyslogPort, "syslog-port", 514, "UDP syslog receiver port")
 	startCmd.Flags().BoolVar(&startTelemetry, "telemetry", false, "enable opt-in telemetry to Ravnd cloud")
 	startCmd.Flags().BoolVar(&startTelemetryDebug, "telemetry-debug", false, "print telemetry payloads (debug)")
 	startCmd.Flags().BoolVar(&startNoTLS, "no-tls", false, "serve plain HTTP (local debugging only)")

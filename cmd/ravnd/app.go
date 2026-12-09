@@ -27,7 +27,6 @@ import (
 
 type AppConfig struct {
 	Port            int
-	SyslogPort      int
 	EnableTelemetry bool
 	TelemetryDebug  bool
 	Verbose         bool

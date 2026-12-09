@@ -61,21 +61,22 @@ func runInit(cmd *cobra.Command, _ []string) (err error) {
 
 var startCmd = &cobra.Command{
 	Use:   "start",
-	Short: "Start the collector and receivers",
-	Long: `Start the Ravnd collector, API server, and log receivers.
+	Short: "Start the ravnd server",
+	Long: `Start the ravnd server.
 
-This starts:
-  - UDP receiver (syslog) on port 514
-  - HTTP receiver on configurable port
-  - TCP receiver for streaming logs
-  - File watcher for log files
-  - Local API server for queries`,
+This starts one HTTPS server on --port (default 8080) with:
+  - POST /api/v1/logs/ingest   log ingest for agents (needs an agent token)
+  - GET  /api/v1/status        server status
+  - GET  /health               health check
+
+TLS is on by default. Agents pin the certificate fingerprint that is shown
+at start-up and by 'ravnd tls fingerprint'. Use --no-tls only for local
+debugging.`,
 	RunE: runStart,
 }
 
 var (
 	startPort           int
-	startSyslogPort     int
 	startTelemetry      bool
 	startTelemetryDebug bool
 	startNoTLS          bool
@@ -115,7 +116,6 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 
 	app, err := NewApp(ctx, provider, cfg, AppConfig{
 		Port:            startPort,
-		SyslogPort:      startSyslogPort,
 		EnableTelemetry: startTelemetry,
 		TelemetryDebug:  startTelemetryDebug,
 		Verbose:         verbose,
@@ -230,11 +230,8 @@ func runStop(cmd *cobra.Command, _ []string) (err error) {
 var statusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Show running status and statistics",
-	Long: `Show the current status of Ravnd including:
-  - Database statistics
-  - Receiver status
-  - Log counts
-  - Last activity timestamps`,
+	Long: `Show the database path and connection counts, the number of stored
+log events, and the timestamp of the newest event.`,
 	RunE: runStatus,
 }
 
@@ -280,14 +277,21 @@ func runStatus(cmd *cobra.Command, _ []string) (err error) {
 
 var searchCmd = &cobra.Command{
 	Use:   "search <query>",
-	Short: "Search logs using LogQL syntax",
-	Long: `Search local logs using LogQL query syntax.
+	Short: "Search stored logs by label and text",
+	Long: `Search stored log events with a small LogQL-style filter.
+
+Filters:
+  {field="value"}    field equals value
+  {field!="value"}   field does not equal value
+  {field=~"text"}    field contains text
+  |= "text"          message contains text
+
+Fields: level, source, msg, user, user_id, ip, event_type, risk_score, process
 
 Examples:
-  ravnd search '{source="nginx"}'
-  ravnd search '{level="ERROR"}' --limit 50
-  ravnd search '{source="syslog"} |= "failed"'
-  ravnd search 'count_over_time({level="ERROR"}[1h])'`,
+  ravnd search '{process="sshd"}'
+  ravnd search '{level="critical"}' --range 7d --limit 50
+  ravnd search '{user="root"} |= "Failed password"'`,
 	Args: cobra.ExactArgs(1),
 	RunE: runSearch,
 }
