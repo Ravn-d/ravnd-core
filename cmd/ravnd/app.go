@@ -207,14 +207,9 @@ func (a *App) setupRoutes(mux *http.ServeMux) {
 		a.writeJSON(w, `{"status":"ok"}`)
 	})
 
-	mux.HandleFunc("/api/v1/logs/search", a.handleLogSearch)
 	tokens := agentauth.NewStore(a.provider.GetDB())
 	mux.Handle("POST /api/v1/logs/ingest", agentauth.Require(tokens, a.logger, ingest.NewHandler(ingest.NewSQLiteStore(a.provider.GetDB()), a.logger)))
 	mux.HandleFunc("/api/v1/status", a.handleStatus)
-}
-
-func (a *App) handleLogSearch(w http.ResponseWriter, _ *http.Request) {
-	a.writeJSON(w, `{"results":[],"message":"search endpoint ready"}`)
 }
 
 func (a *App) handleStatus(w http.ResponseWriter, _ *http.Request) {
