@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "License test asserts two encrypted keys differ; the line compares fields and holds no secret"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^pkg/license/encryption_test\.go$''']
+regexTarget = "line"
+regexes = ['''^\s*if lic1\.EncryptedKey == lic2\.EncryptedKey \{$''']

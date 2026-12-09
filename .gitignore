@@ -1,0 +1,140 @@
+# Binaries
+/server
+/migrate
+/license-gen
+/ravnd-cli
+/agent-linux
+/agent-windows
+/agent-management
+/audit-trail
+/cli
+/crypto-scanner-advanced
+/crypto-scanning
+/ravnd
+/ravnd
+/detection-pipeline
+/download-server
+/health-monitoring
+/license-server
+/linux
+/log-ingestion
+/main
+/network-topology
+/rbac
+/rule-engine
+/topology-discovery
+agents/linux/linux-agent
+agents/linux/linux-agent-v2
+bin/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Test binaries
+*.test
+*.out
+
+# Go workspace
+go.work
+go.work.sum
+
+# Data directories
+data/
+logs/
+keys/
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Configuration overrides
+configs/local.yaml
+configs/*.local.yaml
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+/build/
+/dist/
+
+# Coverage
+*.coverprofile
+coverage.html
+coverage.out
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Certificates (development only)
+*.pem
+*.key
+*.crt
+*.csr
+!configs/certs/.gitkeep
+
+# License files (development)
+*.license
+
+# Recordings
+*.mp4
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Documentation and knowledge base
+knowledge/
+docs/
+*.md
+*.md.backup
+!README.md
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+
+# Vendor directories
+vendor/
+node_modules/
+
+# AI tooling artifacts
+.planning/
+.claude/
+CLAUDE.md
+prompt.xml
+*.prompt
+.cursorrules
+.aider*
+.windsurfrules
+SECURITY_AUDIT.md
+
+# Secrets (belt-and-suspenders)
+.secrets/
+*.p12
+*.pfx
+
+# Public verification keys are embedded into the build
+!pkg/license/public_key.pem
+!pkg/license/pqc_public_key.pem
