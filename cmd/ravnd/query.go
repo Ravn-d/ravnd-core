@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -40,7 +41,10 @@ func (e *QueryExecutor) Execute(ctx context.Context, query string, limit int, ti
 	}
 
 	startTimestamp := time.Now().Add(-duration)
-	sqlQuery, args := e.buildSQLQuery(query, limit, startTimestamp)
+	sqlQuery, args, err := e.buildSQLQuery(query, limit, startTimestamp)
+	if err != nil {
+		return nil, fmt.Errorf("invalid query: %w", err)
+	}
 
 	rows, err := e.provider.GetDB().QueryContext(ctx, sqlQuery, args...)
 	if err != nil {
@@ -89,104 +93,124 @@ func (e *QueryExecutor) Execute(ctx context.Context, query string, limit int, ti
 	}, nil
 }
 
-func (e *QueryExecutor) buildSQLQuery(logqlQuery string, limit int, startTime time.Time) (string, []interface{}) {
-	var conditions []string
-	var args []interface{}
-	argIdx := 1
+var (
+	labelMatch = regexp.MustCompile(`\{([^}]+)\}`)
+	pipeMatch  = regexp.MustCompile(`\|[=~]\s*"([^"]+)"`)
+)
 
-	conditions = append(conditions, fmt.Sprintf("timestamp >= $%d", argIdx))
-	args = append(args, startTime)
-	argIdx++
-
-	labelMatch := regexp.MustCompile(`\{([^}]+)\}`)
-	if matches := labelMatch.FindStringSubmatch(logqlQuery); len(matches) > 1 {
-		labelPart := matches[1]
-		labelPairs := strings.Split(labelPart, ",")
-
-		for _, pair := range labelPairs {
-			pair = strings.TrimSpace(pair)
-			if pair == "" {
-				continue
-			}
-
-			var field, op, value string
-			if strings.Contains(pair, "=~") {
-				parts := strings.SplitN(pair, "=~", 2)
-				field = strings.TrimSpace(parts[0])
-				value = strings.Trim(strings.TrimSpace(parts[1]), "\"'")
-				op = "LIKE"
-				value = "%" + value + "%"
-			} else if strings.Contains(pair, "!=") {
-				parts := strings.SplitN(pair, "!=", 2)
-				field = strings.TrimSpace(parts[0])
-				value = strings.Trim(strings.TrimSpace(parts[1]), "\"'")
-				op = "!="
-			} else if strings.Contains(pair, "=") {
-				parts := strings.SplitN(pair, "=", 2)
-				field = strings.TrimSpace(parts[0])
-				value = strings.Trim(strings.TrimSpace(parts[1]), "\"'")
-				op = "="
-			} else {
-				continue
-			}
-
-			dbField := mapLogQLFieldToSQL(field)
-			conditions = append(conditions, fmt.Sprintf("%s %s $%d", dbField, op, argIdx))
-			args = append(args, value)
-			argIdx++
-		}
-	}
-
-	pipeMatch := regexp.MustCompile(`\|[=~]\s*"([^"]+)"`)
-	if matches := pipeMatch.FindStringSubmatch(logqlQuery); len(matches) > 1 {
-		pattern := matches[1]
-		conditions = append(conditions, fmt.Sprintf("message LIKE $%d", argIdx))
-		args = append(args, "%"+pattern+"%")
-		argIdx++
-	}
-
-	whereClause := ""
-	if len(conditions) > 0 {
-		whereClause = "WHERE " + strings.Join(conditions, " AND ")
-	}
-
-	query := fmt.Sprintf(`
-		SELECT id, timestamp, source, severity, event_type, message, username, source_ip, risk_score
-		FROM log_events
-		%s
-		ORDER BY timestamp DESC
-		LIMIT $%d
-	`, whereClause, argIdx)
-
-	args = append(args, limit)
-
-	return query, args
+var searchFields = map[string]string{
+	"level":        "severity",
+	"severity":     "severity",
+	"source":       "source",
+	"host":         "host",
+	"hostname":     "host",
+	"msg":          "message",
+	"message":      "message",
+	"user":         "username",
+	"username":     "username",
+	"user_id":      "user_id",
+	"ip":           "source_ip",
+	"source_ip":    "source_ip",
+	"event_type":   "event_type",
+	"risk_score":   "risk_score",
+	"process":      "process_name",
+	"process_name": "process_name",
 }
 
-func mapLogQLFieldToSQL(field string) string {
-	fieldMap := map[string]string{
-		"level":        "severity",
-		"severity":     "severity",
-		"source":       "source",
-		"host":         "source",
-		"hostname":     "source",
-		"msg":          "message",
-		"message":      "message",
-		"user":         "username",
-		"username":     "username",
-		"user_id":      "user_id",
-		"ip":           "source_ip",
-		"source_ip":    "source_ip",
-		"event_type":   "event_type",
-		"risk_score":   "risk_score",
-		"process":      "process_name",
-		"process_name": "process_name",
+type labelFilter struct {
+	column string
+	op     string
+	value  string
+}
+
+var labelOperators = []struct {
+	token    string
+	sql      string
+	contains bool
+}{
+	{token: "=~", sql: "LIKE", contains: true},
+	{token: "!=", sql: "!=", contains: false},
+	{token: "=", sql: "=", contains: false},
+}
+
+func (e *QueryExecutor) buildSQLQuery(logqlQuery string, limit int, startTime time.Time) (string, []interface{}, error) {
+	conditions := []string{"timestamp >= ?"}
+	args := []interface{}{startTime}
+
+	filters, err := parseLabelFilters(logqlQuery)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, f := range filters {
+		conditions = append(conditions, f.column+" "+f.op+" ?")
+		args = append(args, f.value)
 	}
 
-	if mapped, ok := fieldMap[field]; ok {
-		return mapped
+	if matches := pipeMatch.FindStringSubmatch(logqlQuery); len(matches) > 1 {
+		conditions = append(conditions, "message LIKE ?")
+		args = append(args, "%"+matches[1]+"%")
 	}
-	return field
+
+	query := `
+		SELECT id, timestamp, host, source, severity, event_type, message, username, source_ip, risk_score
+		FROM log_events
+		WHERE ` + strings.Join(conditions, " AND ") + `
+		ORDER BY timestamp DESC
+		LIMIT ?
+	`
+	args = append(args, limit)
+
+	return query, args, nil
+}
+
+func parseLabelFilters(logqlQuery string) ([]labelFilter, error) {
+	matches := labelMatch.FindStringSubmatch(logqlQuery)
+	if len(matches) < 2 {
+		return nil, nil
+	}
+
+	var filters []labelFilter
+	for _, pair := range strings.Split(matches[1], ",") {
+		pair = strings.TrimSpace(pair)
+		if pair == "" {
+			continue
+		}
+		f, err := parseLabelFilter(pair)
+		if err != nil {
+			return nil, err
+		}
+		filters = append(filters, f)
+	}
+	return filters, nil
+}
+
+func parseLabelFilter(pair string) (labelFilter, error) {
+	for _, op := range labelOperators {
+		field, value, found := strings.Cut(pair, op.token)
+		if !found {
+			continue
+		}
+		field = strings.TrimSpace(field)
+		column, known := searchFields[field]
+		if !known {
+			return labelFilter{}, fmt.Errorf("unknown field %q (known fields: %s)", field, knownSearchFields())
+		}
+		value = strings.Trim(strings.TrimSpace(value), "\"'")
+		if op.contains {
+			value = "%" + value + "%"
+		}
+		return labelFilter{column: column, op: op.sql, value: value}, nil
+	}
+	return labelFilter{}, fmt.Errorf("filter %q has no operator (use =, != or =~)", pair)
+}
+
+func knownSearchFields() string {
+	names := make([]string, 0, len(searchFields))
+	for name := range searchFields {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
 }
 
 func parseDuration(s string) (time.Duration, error) {

@@ -286,7 +286,7 @@ Filters:
   {field=~"text"}    field contains text
   |= "text"          message contains text
 
-Fields: level, source, msg, user, user_id, ip, event_type, risk_score, process
+Fields: level, host, source, msg, user, user_id, ip, event_type, risk_score, process
 
 Examples:
   ravnd search '{process="sshd"}'
