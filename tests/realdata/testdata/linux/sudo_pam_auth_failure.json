@@ -1,0 +1,16 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-web01",
+  "sent_at": "2026-12-07T10:07:03Z",
+  "line": "Dec  7 10:07:02 web01 sudo: pam_unix(sudo:auth): authentication failure; logname=deploy uid=1001 euid=0 tty=/dev/pts/0 ruser=deploy rhost=  user=deploy",
+  "expect": {
+    "timestamp": "2026-12-07T10:07:02Z",
+    "host": "web01",
+    "class_uid": "3002",
+    "status_id": "2",
+    "username": "deploy",
+    "process_name": "sudo",
+    "parsed.role": ""
+  }
+}

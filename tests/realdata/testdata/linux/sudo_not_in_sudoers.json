@@ -1,0 +1,17 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-web01",
+  "sent_at": "2026-12-07T10:07:31Z",
+  "line": "Dec  7 10:07:30 web01 sudo:    alice : user NOT in sudoers ; TTY=pts/1 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/bash",
+  "expect": {
+    "timestamp": "2026-12-07T10:07:30Z",
+    "host": "web01",
+    "class_uid": "3003",
+    "status_id": "2",
+    "username": "alice",
+    "process_name": "sudo",
+    "command_line": "/bin/bash",
+    "parsed.target_user": "root"
+  }
+}

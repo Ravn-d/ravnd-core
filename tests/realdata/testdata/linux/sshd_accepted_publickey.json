@@ -1,0 +1,21 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-web01",
+  "sent_at": "2026-12-07T10:05:12Z",
+  "line": "Dec  7 10:05:11 web01 sshd[1301]: Accepted publickey for deploy from 198.51.100.23 port 40022 ssh2: ED25519 SHA256:4VUq2mJbI5D0vU5h9yKf6ZB1V7M1oA0xGgQ0qkqQe3E",
+  "expect": {
+    "timestamp": "2026-12-07T10:05:11Z",
+    "host": "web01",
+    "agent_id": "agent-web01",
+    "severity_id": "1",
+    "class_uid": "3002",
+    "status_id": "1",
+    "username": "deploy",
+    "source_ip": "198.51.100.23",
+    "source_port": "40022",
+    "process_name": "sshd",
+    "process_id": "1301",
+    "parsed.auth_method": "publickey"
+  }
+}

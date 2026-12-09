@@ -1,0 +1,18 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-web01",
+  "sent_at": "2026-12-07T10:08:01Z",
+  "line": "<34>1 2026-12-07T10:08:00.003Z web01 su - ID47 - 'su root' failed for alice on /dev/pts/8",
+  "expect": {
+    "timestamp": "2026-12-07T10:08:00.003Z",
+    "host": "web01",
+    "severity_id": "5",
+    "class_uid": "3002",
+    "status_id": "2",
+    "message": "'su root' failed for alice on /dev/pts/8",
+    "username": "alice",
+    "process_name": "su",
+    "parsed.target_user": "root"
+  }
+}

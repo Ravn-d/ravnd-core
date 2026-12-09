@@ -1,0 +1,19 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-08T22:41:50Z",
+  "line": "Dec  8 22:41:49 jetson01 su[11664]: FAILED su for labadmin by susie",
+  "expect": {
+    "timestamp": "2026-12-08T22:41:49Z",
+    "host": "jetson01",
+    "agent_id": "agent-jetson01",
+    "class_uid": "3002",
+    "status_id": "2",
+    "username": "susie",
+    "process_name": "su",
+    "process_id": "11664",
+    "parsed.target_user": "labadmin",
+    "parsed.role": ""
+  }
+}

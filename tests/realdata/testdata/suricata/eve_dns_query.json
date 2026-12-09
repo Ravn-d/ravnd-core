@@ -1,0 +1,20 @@
+{
+  "collector": "file_monitor",
+  "path": "/var/log/suricata/eve.json",
+  "agent_id": "agent-ids01",
+  "sent_at": "2026-12-07T10:13:02Z",
+  "line": "{\"timestamp\":\"2026-12-07T10:13:01.000200+0000\",\"flow_id\":2234567890123456,\"in_iface\":\"eth0\",\"event_type\":\"dns\",\"src_ip\":\"192.0.2.55\",\"src_port\":53122,\"dest_ip\":\"198.51.100.53\",\"dest_port\":53,\"proto\":\"UDP\",\"dns\":{\"type\":\"query\",\"id\":4242,\"rrname\":\"updates.example.com\",\"rrtype\":\"A\",\"tx_id\":0},\"host\":\"ids01\"}",
+  "expect": {
+    "timestamp": "2026-12-07T10:13:01.0002Z",
+    "host": "ids01",
+    "severity_id": "1",
+    "class_uid": "4003",
+    "source_ip": "192.0.2.55",
+    "source_port": "53122",
+    "target_ip": "198.51.100.53",
+    "target_port": "53",
+    "protocol": "UDP",
+    "parsed.query": "updates.example.com",
+    "parsed.query_type": "A"
+  }
+}

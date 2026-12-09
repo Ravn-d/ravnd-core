@@ -1,0 +1,20 @@
+{
+  "collector": "file_monitor",
+  "path": "/var/log/nginx/access.log",
+  "agent_id": "agent-web01",
+  "sent_at": "2026-12-07T10:10:02Z",
+  "line": "203.0.113.9 - - [07/Dec/2026:10:10:01 +0000] \"GET /wp-login.php HTTP/1.1\" 404 153 \"-\" \"Mozilla/5.0 (compatible; scanner/1.0)\"",
+  "expect": {
+    "timestamp": "2026-12-07T10:10:01Z",
+    "host": "",
+    "agent_id": "agent-web01",
+    "severity_id": "1",
+    "class_uid": "4002",
+    "source_ip": "203.0.113.9",
+    "parsed.method": "GET",
+    "parsed.path": "/wp-login.php",
+    "parsed.status": "404",
+    "parsed.bytes": "153",
+    "parsed.user_agent": "Mozilla/5.0 (compatible; scanner/1.0)"
+  }
+}

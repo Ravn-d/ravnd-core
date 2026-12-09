@@ -1,0 +1,17 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-08T22:41:50Z",
+  "line": "Dec  8 22:41:49 jetson01 su[11665]: Successful su for labadmin by root",
+  "expect": {
+    "timestamp": "2026-12-08T22:41:49Z",
+    "host": "jetson01",
+    "class_uid": "3002",
+    "status_id": "1",
+    "username": "root",
+    "process_name": "su",
+    "process_id": "11665",
+    "parsed.target_user": "labadmin"
+  }
+}

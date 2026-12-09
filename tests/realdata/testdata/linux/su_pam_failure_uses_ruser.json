@@ -1,0 +1,17 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-08T22:41:50Z",
+  "line": "Dec  8 22:41:46 jetson01 su[11664]: pam_unix(su:auth): authentication failure; logname=mluna030 uid=1001 euid=0 tty=/dev/pts/1 ruser=susie rhost=  user=labadmin",
+  "expect": {
+    "timestamp": "2026-12-08T22:41:46Z",
+    "host": "jetson01",
+    "class_uid": "3002",
+    "status_id": "2",
+    "username": "susie",
+    "process_name": "su",
+    "parsed.target_user": "labadmin",
+    "parsed.role": "supporting"
+  }
+}

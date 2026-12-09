@@ -1,0 +1,18 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-web01",
+  "sent_at": "2026-12-07T10:06:41Z",
+  "line": "Dec  7 10:06:40 web01 sudo:   deploy : TTY=pts/0 ; PWD=/home/deploy ; USER=root ; COMMAND=/usr/bin/systemctl restart nginx",
+  "expect": {
+    "timestamp": "2026-12-07T10:06:40Z",
+    "host": "web01",
+    "severity_id": "2",
+    "class_uid": "1007",
+    "status_id": "1",
+    "username": "deploy",
+    "process_name": "sudo",
+    "command_line": "/usr/bin/systemctl restart nginx",
+    "parsed.target_user": "root"
+  }
+}

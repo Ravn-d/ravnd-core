@@ -1,0 +1,21 @@
+{
+  "collector": "file_monitor",
+  "path": "/var/log/suricata/eve.json",
+  "agent_id": "agent-ids01",
+  "sent_at": "2026-12-07T10:12:46Z",
+  "line": "{\"timestamp\":\"2026-12-07T10:12:45.000001+0000\",\"flow_id\":1234567890999999,\"in_iface\":\"eth0\",\"event_type\":\"alert\",\"src_ip\":\"198.51.100.200\",\"src_port\":80,\"dest_ip\":\"192.0.2.55\",\"dest_port\":49822,\"proto\":\"TCP\",\"alert\":{\"action\":\"blocked\",\"gid\":1,\"signature_id\":2024897,\"rev\":3,\"signature\":\"ET MALWARE Possible Malicious Executable Download\",\"category\":\"A Network Trojan was detected\",\"severity\":1}}",
+  "expect": {
+    "timestamp": "2026-12-07T10:12:45.000001Z",
+    "host": "",
+    "agent_id": "agent-ids01",
+    "severity_id": "4",
+    "class_uid": "2004",
+    "source_ip": "198.51.100.200",
+    "source_port": "80",
+    "target_ip": "192.0.2.55",
+    "target_port": "49822",
+    "protocol": "TCP",
+    "parsed.signature_id": "2024897",
+    "parsed.disposition": "blocked"
+  }
+}

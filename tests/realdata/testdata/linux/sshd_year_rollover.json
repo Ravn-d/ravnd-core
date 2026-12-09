@@ -1,0 +1,14 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-web01",
+  "sent_at": "2027-01-01T00:00:03Z",
+  "line": "Dec 31 23:59:58 web01 sshd[1402]: Failed password for root from 203.0.113.7 port 52990 ssh2",
+  "expect": {
+    "timestamp": "2026-12-31T23:59:58Z",
+    "host": "web01",
+    "class_uid": "3002",
+    "status_id": "2",
+    "username": "root"
+  }
+}

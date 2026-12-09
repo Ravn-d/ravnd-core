@@ -1,0 +1,20 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/ufw.log",
+  "agent_id": "agent-fw01",
+  "sent_at": "2026-12-07T10:09:14Z",
+  "line": "Dec  7 10:09:13 fw01 kernel: [123456.789012] [UFW BLOCK] IN=eth0 OUT= MAC=52:54:00:12:34:56:52:54:00:65:43:21:08:00 SRC=203.0.113.50 DST=192.0.2.10 LEN=60 TOS=0x00 PREC=0x00 TTL=52 ID=54321 DF PROTO=TCP SPT=51515 DPT=22 WINDOW=64240 RES=0x00 SYN URGP=0",
+  "expect": {
+    "timestamp": "2026-12-07T10:09:13Z",
+    "host": "fw01",
+    "agent_id": "agent-fw01",
+    "class_uid": "4001",
+    "process_name": "kernel",
+    "source_ip": "203.0.113.50",
+    "target_ip": "192.0.2.10",
+    "source_port": "51515",
+    "target_port": "22",
+    "protocol": "TCP",
+    "parsed.disposition": "blocked"
+  }
+}
