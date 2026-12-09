@@ -1,0 +1,109 @@
+environment:
+  mode: "debug"
+  features:
+    debug_endpoints: true
+    verbose_logging: true
+    test_data: true
+    security_headers: true
+    rate_limiting: "relaxed"
+    error_details: true
+    profiling: true
+    development_tools: true
+
+api:
+  host: "127.0.0.1"
+  port: 8080
+  rate_limit:
+    enabled: true
+    requests_per_minute: 60
+
+database:
+  host: "localhost"
+  port: 5432
+  name: "ravnd"
+  user: "postgres"
+  password: "postgres"
+  ssl_mode: "disable"
+  max_connections: 20
+  connection_timeout: 5
+
+license:
+  public_key_path: "./keys/public_key.pem"
+  storage_path: "./data/licenses"
+  cache_ttl: 300
+  validation_interval: 3600
+
+security:
+  jwt_secret: "your-secret-key-here"
+  token_duration: 86400
+  hashing_rounds: 10
+
+log:
+  level: "info"
+  format: "json"
+  output: "stdout"
+  file_path: "./logs/server.log"
+
+monitoring:
+  metrics_enabled: true
+  metrics_port: 9090
+  health_check_interval: 30
+  profiling_enabled: false
+
+ingestion:
+  batch_size: 1000
+  flush_interval: 5
+  max_queue_size: 10000
+  parsers:
+    - "json"
+    - "syslog"
+    - "windows_event"
+  enrichers:
+    - name: "geoip"
+      db_path: "./data/GeoLite2-City.mmdb"
+    - name: "dns"
+      cache_size: 1000
+    - name: "user_lookup"
+      refresh_interval: 300
+
+streaming:
+  udp:
+    enabled: true
+    port: 9001
+    buffer_size: 65536
+    batch_size: 100
+    max_connections: 0
+    heartbeat_interval: 0
+    write_timeout: 0
+    read_timeout: 0
+  tcp:
+    enabled: true
+    port: 9002
+    buffer_size: 65536
+    batch_size: 100
+    max_connections: 1000
+    heartbeat_interval: 30
+    write_timeout: 10
+    read_timeout: 10
+
+auth0:
+  enabled: true
+  domain: ""
+  client_id: ""
+  audience: ""
+  algorithms:
+    - "RS256"
+  jwks_cache_ttl: 3600
+  roles_claim: ""
+
+heartbeat:
+  endpoint: "https://api.ravnd.ai/v1/heartbeat"
+  interval_seconds: 900
+  grace_period_hours: 72
+  lease_state_path: "./data/lease_state.enc"
+
+telemetry:
+  enabled: false
+  endpoint: "https://telemetry.ravnd.ai/v1/collect"
+  aggregate_interval: 3600
+  debug: false
