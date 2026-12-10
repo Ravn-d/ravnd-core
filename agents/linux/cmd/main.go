@@ -19,7 +19,7 @@ import (
 	"github.com/Ravn-d/ravnd-core/internal/tlscert"
 )
 
-const version = "0.2.0"
+var version = "dev"
 
 func main() {
 	logger := log.New(os.Stderr, "ravnd-agent: ", log.LstdFlags)
