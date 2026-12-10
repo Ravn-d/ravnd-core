@@ -39,9 +39,18 @@ prints every problem and fails if there is one.`,
 	RunE: runRulesValidate,
 }
 
+var rulesTestCmd = &cobra.Command{
+	Use:   "test",
+	Short: "Run the tests that each rule carries",
+	Long: `Run the fires and silent tests of every rule against the real parser and
+database code, in a scratch database. Use this before you put a new rule in
+--rules-dir.`,
+	RunE: runRulesTest,
+}
+
 func init() {
 	rulesCmd.PersistentFlags().StringVar(&rulesDir, "rules-dir", "", "directory with your own rule files")
-	rulesCmd.AddCommand(rulesListCmd, rulesValidateCmd)
+	rulesCmd.AddCommand(rulesListCmd, rulesValidateCmd, rulesTestCmd)
 	rootCmd.AddCommand(rulesCmd)
 }
 
@@ -110,5 +119,28 @@ func runRulesValidate(cmd *cobra.Command, _ []string) (err error) {
 		return nil
 	}
 	w.Printf("%d rules are valid.\n", len(loaded))
+	return nil
+}
+
+func runRulesTest(cmd *cobra.Command, _ []string) (err error) {
+	w := textout.New(cmd.OutOrStdout())
+	defer closer.JoinFunc(&err, w.Close, "output")
+
+	loaded, err := loadRules()
+	if err != nil {
+		return err
+	}
+	failed := 0
+	for _, rule := range loaded {
+		if testErr := detect.RunTests(cmd.Context(), rule); testErr != nil {
+			failed++
+			w.Printf("FAIL  %s\n%v\n", rule.ID, testErr)
+			continue
+		}
+		w.Printf("PASS  %s\n", rule.ID)
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d rules failed their tests", failed, len(loaded))
+	}
 	return nil
 }

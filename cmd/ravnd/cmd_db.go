@@ -99,10 +99,17 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 		return err
 	}
 
+	loaded, err := loadRules()
+	if err != nil {
+		return err
+	}
+	w.Printf("  Detection rules: %d\n", len(loaded))
+
 	app := NewApp(provider, AppConfig{
 		Port:   startPort,
 		Logger: log.New(cmd.OutOrStdout(), "", 0),
 		TLS:    tlsConfig,
+		Rules:  loaded,
 	})
 
 	if err := app.Start(ctx); err != nil {

@@ -180,6 +180,7 @@ func init() {
 	startCmd.Flags().IntVar(&startPort, "port", 8080, "API server port")
 	startCmd.Flags().BoolVar(&startNoTLS, "no-tls", false, "serve plain HTTP (local debugging only)")
 	startCmd.Flags().StringVar(&startTLSDir, "tls-dir", "", "directory for the TLS certificate (default: tls next to the database)")
+	startCmd.Flags().StringVar(&rulesDir, "rules-dir", "", "directory with your own detection rule files")
 	rootCmd.AddCommand(startCmd)
 
 	rootCmd.AddCommand(statusCmd)

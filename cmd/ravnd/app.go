@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Ravn-d/ravnd-core/internal/agentauth"
+	"github.com/Ravn-d/ravnd-core/internal/detect"
 	"github.com/Ravn-d/ravnd-core/internal/ingest"
 	"github.com/Ravn-d/ravnd-core/pkg/storage/sqlite"
 )
@@ -21,6 +22,7 @@ type AppConfig struct {
 	Port   int
 	Logger *log.Logger
 	TLS    *tls.Config
+	Rules  []detect.Rule
 }
 
 type App struct {
@@ -110,7 +112,8 @@ func (a *App) setupRoutes(mux *http.ServeMux) {
 	})
 
 	tokens := agentauth.NewStore(a.provider.GetDB())
-	mux.Handle("POST /api/v1/logs/ingest", agentauth.Require(tokens, a.logger, ingest.NewHandler(ingest.NewSQLiteStore(a.provider.GetDB()), a.logger)))
+	store := ingest.NewSQLiteStore(a.provider.GetDB()).WithDetector(detect.NewDetector(a.appConfig.Rules))
+	mux.Handle("POST /api/v1/logs/ingest", agentauth.Require(tokens, a.logger, ingest.NewHandler(store, a.logger)))
 	mux.Handle("GET /api/v1/status", agentauth.Require(tokens, a.logger, http.HandlerFunc(a.handleStatus)))
 }
 
