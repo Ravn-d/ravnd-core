@@ -11,9 +11,15 @@ DATA_DIR="/var/lib/ravnd"
 AGENT_USER="ravnd-agent"
 AGENT_STATE_DIR="/var/lib/ravnd-agent"
 START_STEP=""
+UNIT_READY=""
 CONFIG_DIR="/etc/ravnd"
 UNIT_DIR="/etc/systemd/system"
 WANT_SERVICE="yes"
+WANT_ENROLL="yes"
+JOIN_SERVER=""
+JOIN_CODE=""
+JOIN_FINGERPRINT=""
+JOIN_AGENT_ID=""
 PURGE="no"
 WORK=""
 
@@ -135,7 +141,12 @@ Usage:
   install.sh                 Install the ravnd server. On Linux with systemd it becomes a
                              service that starts now and at every boot.
   install.sh --no-service    Install the ravnd program only.
-  install.sh agent           Install the Linux agent, its user and its systemd unit.
+  install.sh --no-enroll     Do not make a join code for a first host at the end.
+  install.sh agent --server URL --join CODE --fingerprint FP
+                             Install the Linux agent on a host, connect it to the server and
+                             start it. The server prints this whole line: sudo ravnd agent enroll
+  install.sh agent --agent-id NAME ...   Use NAME for this host instead of its host name.
+  install.sh agent           Install the Linux agent only. It does not start.
   install.sh uninstall       Remove the programs and services. Data and config stay.
   install.sh uninstall --purge   Also remove the data, the config and the service users.
   install.sh --help          Show this text.
@@ -457,7 +468,8 @@ $RULE
 
   Use sudo for ravnd commands on this machine:
     sudo ravnd alerts list -o table      what the detection rules found
-    sudo ravnd agent token create NAME   make a token for a host that sends logs
+    sudo ravnd agent enroll              add a host that sends logs
+    sudo ravnd agent list                the hosts that send logs
     systemctl status ravnd               is the server running
     journalctl -u ravnd                  the server log
 
@@ -465,6 +477,16 @@ $RULE
   Documentation: https://github.com/$REPO#readme
 
 EOF
+	first_host
+}
+
+first_host() {
+	[ "$WANT_ENROLL" = yes ] || return 0
+	"$INSTALL_DIR/ravnd" agent --help 2>/dev/null | grep -q '^  enroll ' || return 0
+	as_root "$INSTALL_DIR/ravnd" agent enroll > "$WORK/enroll.out" 2>/dev/null || return 0
+	printf '%s\n  Add your first host\n\n' "$RULE"
+	sed 's/^./  &/' "$WORK/enroll.out"
+	printf '  For a new code later: sudo ravnd agent enroll\n\n'
 }
 
 remove_service() {
@@ -557,11 +579,17 @@ install_unit() {
 	step "Install systemd service"
 	as_root install -m 0644 "$WORK/ravnd-agent.service" "$UNIT_DIR/ravnd-agent.service"
 	as_root systemctl daemon-reload
-	ok "not started yet"
+	UNIT_READY="yes"
+	if [ -n "$JOIN_CODE" ]; then
+		ok
+	else
+		ok "not started yet"
+	fi
 }
 
 install_agent() {
 	banner "agent installer"
+	check_join_options
 	prepare
 	[ "$os" = linux ] || fail "the agent runs on Linux only."
 	need useradd
@@ -578,40 +606,153 @@ install_agent() {
 	as_root install -d -m 0750 -o root -g "$AGENT_USER" "$CONFIG_DIR"
 	ok "$CONFIG_DIR"
 	install_unit
+	if [ -n "$JOIN_CODE" ]; then
+		connect_agent
+		return
+	fi
 	cat <<EOF
 $RULE
-  ravnd-agent $VERSION is installed. It needs a token before it can start.
+  ravnd-agent $VERSION is installed. It is not connected to a server yet.
 
-  1. On the ravnd server, make a token and read the fingerprint:
-       ravnd agent token create $(hostname 2>/dev/null || echo NAME)
-       ravnd tls fingerprint
-  2. Write $CONFIG_DIR/agent.json on this machine:
-       {
-         "server_url": "https://YOUR-SERVER:8080",
-         "token": "rvd_...",
-         "tls_fingerprint": "sha256:..."
-       }
-     Then protect it:
-       sudo chown root:$AGENT_USER $CONFIG_DIR/agent.json
-       sudo chmod 0640 $CONFIG_DIR/agent.json
-  3. Start the agent:
+  To connect it, run this on the ravnd server:
+       sudo ravnd agent enroll
+  It prints one line. Run that line on this machine.
+
+  To set it up by hand instead, see: https://github.com/$REPO#add-an-agent
+  Then start the agent:
        $START_STEP
 
-  Documentation: https://github.com/$REPO#add-an-agent
+EOF
+}
+
+check_join_options() {
+	[ -n "$JOIN_SERVER$JOIN_CODE$JOIN_FINGERPRINT$JOIN_AGENT_ID" ] || return 0
+	if [ -z "$JOIN_SERVER" ] || [ -z "$JOIN_CODE" ] || [ -z "$JOIN_FINGERPRINT" ]; then
+		fail "to connect the agent, give --server, --join and --fingerprint together. The server prints the whole line: sudo ravnd agent enroll"
+	fi
+	case "$JOIN_SERVER" in
+		https://*) ;;
+		*) fail "--server must start with https://, got: $JOIN_SERVER" ;;
+	esac
+}
+
+agent_message() {
+	sed 's/^ravnd-agent: [0-9\/]* [0-9:]* //' "$1" | tail -n 1
+}
+
+enroll_agent() {
+	if ! "$INSTALL_DIR/ravnd-agent" -h 2>&1 | grep -q -- '-enroll'; then
+		fail "version $VERSION of the agent cannot connect itself to a server. Install a newer version, or set it up by hand: https://github.com/$REPO#add-an-agent"
+	fi
+	step "Connect to the server"
+	set -- -enroll -config "$CONFIG_DIR/agent.json" -server "$JOIN_SERVER" -join "$JOIN_CODE" -fingerprint "$JOIN_FINGERPRINT"
+	[ -z "$JOIN_AGENT_ID" ] || set -- "$@" -agent-id "$JOIN_AGENT_ID"
+	if ! as_root "$INSTALL_DIR/ravnd-agent" "$@" > "$WORK/enroll.out" 2>&1; then
+		fail "$(agent_message "$WORK/enroll.out")"
+	fi
+	ok "$JOIN_SERVER"
+}
+
+spin_while() {
+	[ "$UI_TTY" = yes ] || return 0
+	ticks=0
+	while kill -0 "$1" 2>/dev/null; do
+		case $((ticks % 4)) in
+			0) frame='|' ;;
+			1) frame='/' ;;
+			2) frame='-' ;;
+			*) frame='\' ;;
+		esac
+		printf '\r\033[K  [ %s  ] %s' "$frame" "$CURRENT"
+		ticks=$((ticks + 1))
+		sleep 0.25
+	done
+}
+
+wait_for_first_line() {
+	step "Wait for the first log line"
+	attempt=0
+	while [ "$attempt" -lt 3 ]; do
+		sleep 1
+		if command -v logger >/dev/null 2>&1; then
+			logger -p authpriv.notice -t ravnd-install "ravnd-agent $VERSION is installed; this line checks that logs reach the server" || true
+		fi
+		as_root "$INSTALL_DIR/ravnd-agent" -check -wait 10s -above "$before" -config "$CONFIG_DIR/agent.json" > "$WORK/check.out" 2>&1 &
+		pid=$!
+		spin_while "$pid"
+		if wait "$pid"; then
+			lines="$(sed -n 's/.* has \([0-9]* lines*\) from it.*/\1/p' "$WORK/check.out")"
+			ok "${lines:-connected}"
+			return 0
+		fi
+		grep -q 'no new line arrived' "$WORK/check.out" || return 1
+		attempt=$((attempt + 1))
+	done
+	return 1
+}
+
+connect_agent() {
+	enroll_agent
+	if [ -z "$UNIT_READY" ] || [ ! -d /run/systemd/system ]; then
+		cat <<EOF
+$RULE
+  ravnd-agent $VERSION is installed and connected to $JOIN_SERVER.
+  systemd is not running here, so it does not start by itself. Start it with:
+       sudo -u $AGENT_USER $INSTALL_DIR/ravnd-agent -config $CONFIG_DIR/agent.json
+
+EOF
+		return
+	fi
+	before="$(as_root "$INSTALL_DIR/ravnd-agent" -check -config "$CONFIG_DIR/agent.json" 2>/dev/null | sed -n 's/.* has \([0-9]*\) lines* from it.*/\1/p')"
+	before="${before:-0}"
+	step "Start ravnd-agent"
+	as_root systemctl enable ravnd-agent >/dev/null 2>&1
+	as_root systemctl restart ravnd-agent
+	ok "starts at every boot"
+	if ! wait_for_first_line; then
+		clear_line
+		status_line "31" "[FAIL]" "$CURRENT" ""
+		printf '\n\n'
+		CURRENT=""
+		as_root journalctl -u ravnd-agent --no-pager -n 20 >&2 || true
+		if grep -q 'no new line arrived' "$WORK/check.out"; then
+			fail "the agent is installed and the server accepts it, but no log line arrived in 30 seconds. The last log lines of the agent are above. Check that it can read the login log of this machine, then look on the server with: sudo ravnd agent list"
+		fi
+		fail "$(agent_message "$WORK/check.out")"
+	fi
+	cat <<EOF
+$RULE
+  This host now sends its logs to $JOIN_SERVER, and the agent starts at every boot.
+
+    On the server     sudo ravnd agent list
+    On this host      systemctl status ravnd-agent
+                      journalctl -u ravnd-agent
 
 EOF
 }
 
 main() {
 	mode="server"
-	for arg in "$@"; do
-		case "$arg" in
+	while [ $# -gt 0 ]; do
+		case "$1" in
 			-h | --help | help) usage; exit 0 ;;
-			server | agent | uninstall) mode="$arg" ;;
+			server | agent | uninstall) mode="$1" ;;
 			--no-service) WANT_SERVICE="no" ;;
+			--no-enroll) WANT_ENROLL="no" ;;
 			--purge) PURGE="yes" ;;
-			*) usage >&2; fail "unknown argument: $arg" ;;
+			--server | --join | --fingerprint | --agent-id)
+				[ $# -ge 2 ] || fail "$1 needs a value. See: install.sh --help"
+				case "$1" in
+					--server) JOIN_SERVER="$2" ;;
+					--join) JOIN_CODE="$2" ;;
+					--fingerprint) JOIN_FINGERPRINT="$2" ;;
+					*) JOIN_AGENT_ID="$2" ;;
+				esac
+				shift
+				;;
+			*) usage >&2; fail "unknown argument: $1" ;;
 		esac
+		shift
 	done
 	case "$mode" in
 		uninstall) uninstall ;;
