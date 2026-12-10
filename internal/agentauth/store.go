@@ -36,8 +36,16 @@ type Store struct {
 	now func() time.Time
 }
 
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
 func NewStore(db *sql.DB) *Store {
 	return &Store{db: db, now: time.Now}
+}
+
+func (s *Store) WithClock(now func() time.Time) *Store {
+	return &Store{db: s.db, now: now}
 }
 
 func hashToken(plain string) string {
@@ -58,6 +66,10 @@ func validAgentID(agentID string) bool {
 }
 
 func (s *Store) Create(ctx context.Context, agentID string) (Token, string, error) {
+	return s.insertToken(ctx, s.db, agentID)
+}
+
+func (s *Store) insertToken(ctx context.Context, db execer, agentID string) (Token, string, error) {
 	if !validAgentID(agentID) {
 		return Token{}, "", ErrBadAgentID
 	}
@@ -71,7 +83,7 @@ func (s *Store) Create(ctx context.Context, agentID string) (Token, string, erro
 	}
 	plain := tokenPrefix + secret
 	tok := Token{ID: id, AgentID: agentID, CreatedAt: s.now().UTC()}
-	if _, err := s.db.ExecContext(ctx,
+	if _, err := db.ExecContext(ctx,
 		`INSERT INTO agent_tokens (id, agent_id, token_hash, created_at) VALUES (?, ?, ?, ?)`,
 		tok.ID, tok.AgentID, hashToken(plain), tok.CreatedAt); err != nil {
 		return Token{}, "", fmt.Errorf("store agent token: %w", err)
