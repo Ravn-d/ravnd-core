@@ -13,12 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v4/pgxpool"
-	"gorm.io/gorm"
-
 	"github.com/Ravn-d/ravnd-core/internal/agentauth"
 	"github.com/Ravn-d/ravnd-core/internal/config"
-	"github.com/Ravn-d/ravnd-core/internal/database/models"
 	"github.com/Ravn-d/ravnd-core/internal/ingest"
 	"github.com/Ravn-d/ravnd-core/pkg/license"
 	"github.com/Ravn-d/ravnd-core/pkg/storage/sqlite"
@@ -42,7 +38,6 @@ type App struct {
 	httpServer     *http.Server
 	licenseManager *license.Manager
 	telemetrySvc   *telemetry.Service
-	logRepo        *LocalLogRepository
 	mu             sync.Mutex
 	running        bool
 }
@@ -132,8 +127,6 @@ func (a *App) Start(ctx context.Context) error {
 		return errors.New("application already running")
 	}
 
-	a.logRepo = NewLocalLogRepository(a.provider.GetGORM())
-
 	mux := http.NewServeMux()
 	a.setupRoutes(mux)
 
@@ -219,60 +212,4 @@ func (a *App) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	a.provider.GetGORM().Table("log_events").Count(&logCount)
 
 	a.writeJSON(w, fmt.Sprintf(`{"status":"running","log_count":%d,"db_connections":%d}`, logCount, stats.OpenConnections))
-}
-
-type SQLiteConnectionAdapter struct {
-	provider *sqlite.SQLiteProvider
-}
-
-func (a *SQLiteConnectionAdapter) GetPool() *pgxpool.Pool {
-	return nil
-}
-
-func (a *SQLiteConnectionAdapter) GetGORM() *gorm.DB {
-	return a.provider.GetGORM()
-}
-
-func (a *SQLiteConnectionAdapter) Close() error {
-	return nil
-}
-
-type LocalLogRepository struct {
-	db *gorm.DB
-}
-
-func NewLocalLogRepository(db *gorm.DB) *LocalLogRepository {
-	return &LocalLogRepository{db: db}
-}
-
-func (r *LocalLogRepository) Create(ctx context.Context, event *models.LogEvent) error {
-	return r.db.WithContext(ctx).Create(event).Error
-}
-
-func (r *LocalLogRepository) CreateBatch(ctx context.Context, events []models.LogEvent) error {
-	return r.db.WithContext(ctx).CreateInBatches(events, 1000).Error
-}
-
-func (r *LocalLogRepository) FindByTimeRange(ctx context.Context, start, end time.Time) ([]models.LogEvent, error) {
-	var events []models.LogEvent
-	err := r.db.WithContext(ctx).
-		Where("timestamp BETWEEN ? AND ?", start, end).
-		Order("timestamp DESC").
-		Find(&events).Error
-	return events, err
-}
-
-func (r *LocalLogRepository) FindBySource(ctx context.Context, source string) ([]models.LogEvent, error) {
-	var events []models.LogEvent
-	err := r.db.WithContext(ctx).
-		Where("source = ?", source).
-		Order("timestamp DESC").
-		Find(&events).Error
-	return events, err
-}
-
-func (r *LocalLogRepository) Count(ctx context.Context) (int64, error) {
-	var count int64
-	err := r.db.WithContext(ctx).Model(&models.LogEvent{}).Count(&count).Error
-	return count, err
 }
