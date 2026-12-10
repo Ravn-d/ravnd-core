@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -48,9 +49,22 @@ database code, in a scratch database. Use this before you put a new rule in
 	RunE: runRulesTest,
 }
 
+var rulesRunSince string
+
+var rulesRunCmd = &cobra.Command{
+	Use:   "run",
+	Short: "Check stored events against the rules",
+	Long: `Run the detection rules over events that are already in the database.
+Use this after you add or change a rule, to find incidents in the history.
+An event that a rule has already checked is not counted again, so you can run
+the command more than one time.`,
+	RunE: runRulesRun,
+}
+
 func init() {
 	rulesCmd.PersistentFlags().StringVar(&rulesDir, "rules-dir", "", "directory with your own rule files")
-	rulesCmd.AddCommand(rulesListCmd, rulesValidateCmd, rulesTestCmd)
+	rulesRunCmd.Flags().StringVar(&rulesRunSince, "since", "24h", "how far back to go, for example 1h, 24h or 7d")
+	rulesCmd.AddCommand(rulesListCmd, rulesValidateCmd, rulesTestCmd, rulesRunCmd)
 	rootCmd.AddCommand(rulesCmd)
 }
 
@@ -142,5 +156,43 @@ func runRulesTest(cmd *cobra.Command, _ []string) (err error) {
 	if failed > 0 {
 		return fmt.Errorf("%d of %d rules failed their tests", failed, len(loaded))
 	}
+	return nil
+}
+
+func runRulesRun(cmd *cobra.Command, _ []string) (err error) {
+	span, err := parseDuration(rulesRunSince)
+	if err != nil {
+		return fmt.Errorf("--since: %w", err)
+	}
+	loaded, err := loadRules()
+	if err != nil {
+		return err
+	}
+	provider, err := openProvider(cmd.Context(), false)
+	if err != nil {
+		return err
+	}
+	defer closer.Join(&err, provider, "database")
+	if err := provider.RunMigrations(cmd.Context()); err != nil {
+		return fmt.Errorf("failed to run migrations: %w", err)
+	}
+
+	store := detect.NewAlertStore(provider.GetDB())
+	before, err := store.Count(cmd.Context())
+	if err != nil {
+		return err
+	}
+	examined, err := detect.Backfill(cmd.Context(), provider.GetDB(), loaded, time.Now().Add(-span))
+	if err != nil {
+		return err
+	}
+	after, err := store.Count(cmd.Context())
+	if err != nil {
+		return err
+	}
+	w := textout.New(cmd.OutOrStdout())
+	defer closer.JoinFunc(&err, w.Close, "output")
+	w.Printf("Checked %d events from the last %s against %d rules.\n", examined, rulesRunSince, len(loaded))
+	w.Printf("New alerts: %d. Run 'ravnd alerts list -o table' to see them.\n", after-before)
 	return nil
 }

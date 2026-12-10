@@ -15,12 +15,19 @@ import (
 
 func seedAlertDB(t *testing.T, lines ...string) {
 	t.Helper()
+	seedDB(t, true, lines...)
+}
+
+func seedDB(t *testing.T, detectAtIngest bool, lines ...string) {
+	t.Helper()
 	previous := dbPath
 	dbPath = filepath.Join(t.TempDir(), "alerts.db")
 	t.Cleanup(func() {
 		dbPath = previous
 		outputFormat = "json"
 		alertsStatus = detect.StatusOpen
+		rulesRunSince = "24h"
+		rulesDir = ""
 		rootCmd.SetArgs(nil)
 	})
 
@@ -43,7 +50,10 @@ func seedAlertDB(t *testing.T, lines ...string) {
 			Line: l, Collector: "syslog", AgentID: "web01", ReceivedAt: time.Now().UTC(), Location: time.UTC,
 		})})
 	}
-	store := ingest.NewSQLiteStore(provider.GetDB()).WithDetector(detect.NewDetector(builtin))
+	store := ingest.NewSQLiteStore(provider.GetDB())
+	if detectAtIngest {
+		store = store.WithDetector(detect.NewDetector(builtin))
+	}
 	if _, err := store.InsertBatch(t.Context(), records); err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
@@ -116,5 +126,25 @@ func TestAlertsRejectUnknownStatusAndID(t *testing.T) {
 	}
 	if _, err := runAlerts(t, "show", "nope"); err == nil || !strings.Contains(err.Error(), "alert not found") {
 		t.Fatalf("want a not found error, got %v", err)
+	}
+}
+
+func TestRulesRunFindsIncidentsInStoredEventsOnce(t *testing.T) {
+	seedDB(t, false, cliRefused, cliAllowed)
+	if out, err := runAlerts(t, "list", "-o", "table"); err != nil || strings.TrimSpace(out) != "No alerts." {
+		t.Fatalf("no rules ran at ingest, got %q (%v)", out, err)
+	}
+
+	first, err := runRules(t, "run", "--since", "30d")
+	if err != nil || !strings.Contains(first, "Checked 2 events") || !strings.Contains(first, "New alerts: 1.") {
+		t.Fatalf("want 2 events checked and 1 new alert, got %q (%v)", first, err)
+	}
+	second, err := runRules(t, "run", "--since", "30d")
+	if err != nil || !strings.Contains(second, "New alerts: 0.") {
+		t.Fatalf("a second run must find nothing new, got %q (%v)", second, err)
+	}
+	list, err := runAlerts(t, "list", "-o", "table")
+	if err != nil || !strings.Contains(list, "sudo-not-in-sudoers") || !strings.Contains(list, " 1 ") {
+		t.Fatalf("want the sudo alert with 1 event, got:\n%s (%v)", list, err)
 	}
 }
