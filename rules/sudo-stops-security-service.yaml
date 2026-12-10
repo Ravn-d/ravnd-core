@@ -1,0 +1,65 @@
+id: sudo-stops-security-service
+version: 1
+title: sudo used to stop a logging or security service
+description: >
+  A user ran sudo to stop, disable or mask a service that records or blocks
+  activity, such as auditd, rsyslog, the firewall or the ravnd agent. An
+  attacker does this to work without being seen.
+severity: high
+kind: match
+match:
+  class_uid: 1007
+  process: sudo
+  message_contains:
+    - "systemctl stop auditd"
+    - "systemctl disable auditd"
+    - "systemctl mask auditd"
+    - "service auditd stop"
+    - "systemctl stop rsyslog"
+    - "systemctl disable rsyslog"
+    - "systemctl mask rsyslog"
+    - "service rsyslog stop"
+    - "systemctl stop syslog-ng"
+    - "systemctl disable syslog-ng"
+    - "systemctl mask syslog-ng"
+    - "service syslog-ng stop"
+    - "systemctl stop systemd-journald"
+    - "systemctl disable systemd-journald"
+    - "systemctl mask systemd-journald"
+    - "service systemd-journald stop"
+    - "systemctl stop ufw"
+    - "systemctl disable ufw"
+    - "systemctl mask ufw"
+    - "service ufw stop"
+    - "systemctl stop firewalld"
+    - "systemctl disable firewalld"
+    - "systemctl mask firewalld"
+    - "service firewalld stop"
+    - "systemctl stop fail2ban"
+    - "systemctl disable fail2ban"
+    - "systemctl mask fail2ban"
+    - "service fail2ban stop"
+    - "systemctl stop apparmor"
+    - "systemctl disable apparmor"
+    - "systemctl mask apparmor"
+    - "service apparmor stop"
+    - "systemctl stop ravnd-agent"
+    - "systemctl disable ravnd-agent"
+    - "systemctl mask ravnd-agent"
+    - "service ravnd-agent stop"
+group_by: [host, user]
+tests:
+  fires:
+    - name: labadmin stops auditd
+      collector: syslog
+      lines:
+        - "Dec 10 18:50:37 jetson01 sudo: labadmin : TTY=unknown ; PWD=/home/labadmin ; USER=root ; COMMAND=/bin/systemctl stop auditd"
+  silent:
+    - name: labadmin looks at the status of ssh
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:07 jetson01 sudo: labadmin : TTY=unknown ; PWD=/home/labadmin ; USER=root ; COMMAND=/bin/systemctl status ssh"
+    - name: deploy restarts the web server
+      collector: syslog
+      lines:
+        - "Dec  7 10:06:40 web01 sudo:   deploy : TTY=pts/0 ; PWD=/home/deploy ; USER=root ; COMMAND=/usr/bin/systemctl restart nginx"

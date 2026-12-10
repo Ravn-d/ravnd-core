@@ -1,0 +1,36 @@
+id: account-added-to-privileged-group
+version: 1
+title: Account added to a group that gives administrator rights
+description: >
+  A user was added to a group such as sudo, wheel or docker. Membership in
+  these groups gives full control of the host, so every change is worth a
+  look.
+severity: high
+kind: match
+match:
+  class_uid: 3001
+  parsed:
+    action: add_to_group
+    group: [sudo, wheel, admin, root, adm, docker, lxd, shadow, disk]
+not:
+  parsed:
+    role: supporting
+group_by: [host]
+tests:
+  fires:
+    - name: labtemp is added to sudo
+      collector: syslog
+      lines:
+        - "Dec 10 18:50:36 jetson01 usermod[28189]: add 'labtemp' to group 'sudo'"
+        - "Dec 10 18:50:36 jetson01 usermod[28189]: add 'labtemp' to shadow group 'sudo'"
+  silent:
+    - name: an account is created and gets a password
+      collector: syslog
+      lines:
+        - "Dec 10 18:50:36 jetson01 useradd[28183]: new group: name=labtemp, GID=1003"
+        - "Dec 10 18:50:36 jetson01 useradd[28183]: new user: name=labtemp, UID=1003, GID=1003, home=/home/labtemp, shell=/bin/bash"
+        - "Dec 10 18:50:37 jetson01 chpasswd[28195]: pam_unix(chpasswd:chauthtok): password changed for labtemp"
+    - name: an account is removed from sudo
+      collector: syslog
+      lines:
+        - "Dec 10 18:50:37 jetson01 gpasswd[28211]: user labtemp removed by root from group sudo"
