@@ -5,26 +5,146 @@ REPO="Ravn-d/ravnd-core"
 BASE_URL="${RAVND_BASE_URL:-https://github.com/$REPO/releases}"
 INSTALL_DIR="${RAVND_INSTALL_DIR:-/usr/local/bin}"
 VERSION="${RAVND_VERSION:-}"
+PORT="${RAVND_PORT:-8080}"
+SERVER_USER="ravnd"
+DATA_DIR="/var/lib/ravnd"
 AGENT_USER="ravnd-agent"
+AGENT_STATE_DIR="/var/lib/ravnd-agent"
 START_STEP=""
 CONFIG_DIR="/etc/ravnd"
 UNIT_DIR="/etc/systemd/system"
+WANT_SERVICE="yes"
+PURGE="no"
+WORK=""
+
+LABEL_WIDTH=34
+BAR_WIDTH=24
+DOTS="................................................"
+HASHES="################################################"
+DASHES="------------------------------------------------"
+RULE="  ------------------------------------------------------------"
+CURRENT=""
+ROOT_READY="no"
+UI_TTY="no"
+UI_COLOR="no"
+if [ -t 1 ]; then
+	UI_TTY="yes"
+	if [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+		UI_COLOR="yes"
+	fi
+fi
+
+paint() {
+	if [ "$UI_COLOR" = yes ]; then
+		printf '\033[%sm%s\033[0m' "$1" "$2"
+	else
+		printf '%s' "$2"
+	fi
+}
+
+leader() {
+	count=$((LABEL_WIDTH - ${#1}))
+	[ "$count" -ge 3 ] || count=3
+	printf '%s' "$DOTS" | cut -c1-"$count"
+}
+
+status_line() {
+	printf '  '
+	paint "$1" "$2"
+	if [ -n "$4" ]; then
+		printf ' %s %s %s' "$3" "$(leader "$3")" "$4"
+	else
+		printf ' %s' "$3"
+	fi
+}
+
+clear_line() {
+	if [ "$UI_TTY" = yes ]; then
+		printf '\r\033[K'
+	fi
+}
+
+step() {
+	CURRENT="$1"
+	if [ "$UI_TTY" = yes ]; then
+		status_line "0" "[ .. ]" "$1" ""
+	fi
+}
+
+ok() {
+	clear_line
+	status_line "32" "[ OK ]" "$CURRENT" "${1:-}"
+	printf '\n'
+	CURRENT=""
+}
+
+note() {
+	printf '  '
+	paint "36" "[INFO]"
+	printf ' %s\n' "$*"
+}
 
 say() { printf '%s\n' "$*"; }
-fail() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
+
+fail() {
+	if [ -n "$CURRENT" ]; then
+		clear_line
+		status_line "31" "[FAIL]" "$CURRENT" ""
+		printf '\n'
+		CURRENT=""
+	fi
+	printf '\n  install.sh: %s\n' "$*" >&2
+	exit 1
+}
+
+banner() {
+	if [ "$UI_TTY" = yes ]; then
+		printf '\n'
+		[ "$UI_COLOR" = yes ] && printf '\033[35m'
+		cat <<'EOF'
+               ::::
+          :: :#####:                     ::
+        :###########                   =::::=
+       :##############                ###:::::
+      :##############        ###   #########
+      ##############       ##############:
+      #############:   ###############:#
+       ##############################
+      :############################
+     :=#=#####################:#
+    ##==####################:::
+      :###################:
+         :#############
+           ###############
+             ######:#########
+             #####:::: #########==
+             ## ###:#    ########::
+                  #        ######:::
+                            :::::
+EOF
+		[ "$UI_COLOR" = yes ] && printf '\033[0m'
+	fi
+	printf '\n  ravnd %s\n%s\n' "$1" "$RULE"
+}
 
 usage() {
 	cat <<'EOF'
 Install ravnd from the latest GitHub release.
 
 Usage:
-  install.sh            Install the ravnd server and command-line tool.
-  install.sh agent      Install the Linux agent, its user and its systemd unit.
-  install.sh --help     Show this text.
+  install.sh                 Install the ravnd server. On Linux with systemd it becomes a
+                             service that starts now and at every boot.
+  install.sh --no-service    Install the ravnd program only.
+  install.sh agent           Install the Linux agent, its user and its systemd unit.
+  install.sh uninstall       Remove the programs and services. Data and config stay.
+  install.sh uninstall --purge   Also remove the data, the config and the service users.
+  install.sh --help          Show this text.
 
 Settings (environment variables):
   RAVND_VERSION       Install this version, for example 0.1.0. Default: the latest release.
   RAVND_INSTALL_DIR   Where to put the program. Default: /usr/local/bin.
+  RAVND_PORT          The port of the server service. Default: 8080.
+  NO_COLOR            Set it to print without colors.
 
 The script checks the SHA-256 checksum of every file before it installs anything.
 EOF
@@ -34,13 +154,28 @@ need() {
 	command -v "$1" >/dev/null 2>&1 || fail "'$1' is not installed. Install it and run the script again."
 }
 
+get_root() {
+	[ "$ROOT_READY" = no ] || return 0
+	ROOT_READY="yes"
+	[ "$(id -u)" -ne 0 ] || return 0
+	command -v sudo >/dev/null 2>&1 || fail "this step needs root. Run the script as root, or install sudo."
+	CURRENT="Administrator rights (sudo)"
+	if [ "$UI_TTY" = yes ]; then
+		status_line "0" "[ .. ]" "$CURRENT" ""
+		printf '\n'
+	fi
+	sudo -v || fail "sudo did not give administrator rights."
+	if [ "$UI_TTY" = yes ]; then
+		printf '\033[1A'
+	fi
+	ok
+}
+
 as_root() {
 	if [ "$(id -u)" -eq 0 ]; then
 		"$@"
-	elif command -v sudo >/dev/null 2>&1; then
-		sudo "$@"
 	else
-		fail "this step needs root. Run the script as root, or install sudo."
+		sudo "$@"
 	fi
 }
 
@@ -80,21 +215,66 @@ sha256_of() {
 	fi
 }
 
-fetch() {
-	curl -fsSL -o "$WORK/$1" "$BASE_URL/download/v$VERSION/$1" ||
-		fail "could not download $1 for version $VERSION"
+file_size() {
+	if [ -f "$1" ]; then
+		wc -c < "$1" | tr -d ' '
+	else
+		echo 0
+	fi
+}
+
+human_size() {
+	awk -v b="$1" 'BEGIN {
+		if (b >= 1048576) printf "%.1f MB", b / 1048576
+		else if (b >= 1024) printf "%.0f KB", b / 1024
+		else printf "%d B", b
+	}'
+}
+
+draw_bar() {
+	if [ "$3" -gt 0 ]; then
+		percent=$(($2 * 100 / $3))
+		[ "$percent" -le 100 ] || percent=100
+		filled=$((percent * BAR_WIDTH / 100))
+		done_part=""
+		[ "$filled" -eq 0 ] || done_part="$(printf '%s' "$HASHES" | cut -c1-"$filled")"
+		rest_part=""
+		[ "$filled" -eq "$BAR_WIDTH" ] || rest_part="$(printf '%s' "$DASHES" | cut -c1-$((BAR_WIDTH - filled)))"
+		printf '\r\033[K  [ .. ] %s [%s%s] %3d%%' "$1" "$done_part" "$rest_part" "$percent"
+	else
+		printf '\r\033[K  [ .. ] %s %s' "$1" "$(human_size "$2")"
+	fi
+}
+
+download() {
+	url="$BASE_URL/download/v$VERSION/$1"
+	dest="$WORK/$1"
+	step "$2"
+	if [ "$UI_TTY" != yes ]; then
+		curl -fsSL -o "$dest" "$url" || fail "could not download $1 for version $VERSION"
+		ok "$(human_size "$(file_size "$dest")")"
+		return
+	fi
+	total="$(curl -fsSLI "$url" 2>/dev/null | tr -d '\r' |
+		awk 'tolower($1) == "content-length:" { v = $2 } END { print v + 0 }')"
+	curl -fsSL -o "$dest" "$url" 2>/dev/null &
+	pid=$!
+	while kill -0 "$pid" 2>/dev/null; do
+		draw_bar "$2" "$(file_size "$dest")" "$total"
+		sleep 0.1
+	done
+	wait "$pid" || fail "could not download $1 for version $VERSION"
+	draw_bar "$2" "$total" "$total"
+	ok "$(human_size "$(file_size "$dest")")"
 }
 
 verify() {
+	step "Verify SHA-256 of $2"
 	want="$(awk -v f="$1" '$2 == f { print $1 }' "$WORK/SHA256SUMS")"
 	[ -n "$want" ] || fail "SHA256SUMS of version $VERSION has no entry for $1"
 	got="$(sha256_of "$WORK/$1")"
 	[ "$got" = "$want" ] || fail "checksum of $1 is wrong. Expected $want, got $got. Nothing was installed."
-}
-
-fetch_verified() {
-	fetch "$1"
-	verify "$1"
+	ok "$(printf '%s' "$got" | cut -c1-16)..."
 }
 
 writable_dir() {
@@ -107,31 +287,238 @@ writable_dir() {
 
 install_program() {
 	if writable_dir "$INSTALL_DIR"; then
+		step "Install $2"
 		install -d -m 0755 "$INSTALL_DIR"
 		install -m 0755 "$WORK/$1" "$INSTALL_DIR/$2"
 	else
+		get_root
+		step "Install $2"
 		as_root install -d -m 0755 "$INSTALL_DIR"
 		as_root install -m 0755 "$WORK/$1" "$INSTALL_DIR/$2"
 	fi
-	say "Installed $INSTALL_DIR/$2 (version $VERSION)."
+	ok "$INSTALL_DIR/$2"
+}
+
+prepare() {
+	need curl
+	need awk
+	need install
+	step "Detect system"
+	os="$(detect_os)"
+	arch="$(detect_arch)"
+	ok "$os/$arch"
+	step "Find release"
+	[ -n "$VERSION" ] || VERSION="$(latest_version)"
+	VERSION="${VERSION#v}"
+	ok "$VERSION"
+	WORK="$(mktemp -d)"
+	trap 'rm -rf "$WORK"' EXIT
 }
 
 install_server() {
-	os="$(detect_os)"
-	arch="$(detect_arch)"
+	banner "server installer"
+	prepare
 	asset="ravnd_${VERSION}_${os}_${arch}"
-	say "Downloading ravnd $VERSION for $os/$arch ..."
-	fetch SHA256SUMS
-	fetch_verified "$asset"
+	download SHA256SUMS "Download checksums"
+	download "$asset" "Download ravnd"
+	verify "$asset" "ravnd"
 	install_program "$asset" ravnd
+	if server_service_possible "$os"; then
+		setup_server_service
+		return
+	fi
 	cat <<EOF
+$RULE
+  ravnd $VERSION is installed.
 
-Next steps:
-  ravnd init                      make the database in ./data/ravnd.db
-  ravnd start                     start the server (HTTPS on port 8080)
-  ravnd agent token create NAME   make a token for each agent
+  Next steps:
+    ravnd init                      make the database in ./data/ravnd.db
+    ravnd start                     start the server (HTTPS on port 8080)
+    ravnd agent token create NAME   make a token for each agent
 
-Documentation: https://github.com/$REPO#readme
+  Documentation: https://github.com/$REPO#readme
+
+EOF
+}
+
+server_service_possible() {
+	[ "$WANT_SERVICE" = yes ] || return 1
+	[ "$1" = linux ] || return 1
+	if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
+		note "systemd is not running here: program only, no service."
+		return 1
+	fi
+	if ! "$INSTALL_DIR/ravnd" --help 2>/dev/null | grep -q 'installed server'; then
+		note "Version $VERSION cannot run as a service yet: program only."
+		return 1
+	fi
+	return 0
+}
+
+server_unit() {
+	cat <<EOF
+[Unit]
+Description=ravnd security log server
+Documentation=https://github.com/$REPO
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=$INSTALL_DIR/ravnd --db-path $DATA_DIR/ravnd.db start --port $PORT
+WorkingDirectory=$DATA_DIR
+Restart=on-failure
+RestartSec=5
+User=$SERVER_USER
+Group=$SERVER_USER
+StateDirectory=ravnd
+StateDirectoryMode=0750
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+wait_for_server() {
+	step "Wait for the server to answer"
+	ticks=0
+	while [ "$ticks" -lt 120 ]; do
+		if curl -fsk -o /dev/null "https://127.0.0.1:$PORT/health" 2>/dev/null; then
+			ok "after $((ticks / 4)) s"
+			return 0
+		fi
+		if [ "$UI_TTY" = yes ]; then
+			case $((ticks % 4)) in
+				0) frame='|' ;;
+				1) frame='/' ;;
+				2) frame='-' ;;
+				*) frame='\' ;;
+			esac
+			printf '\r\033[K  [ %s  ] %s' "$frame" "$CURRENT"
+		fi
+		ticks=$((ticks + 1))
+		sleep 0.25
+	done
+	return 1
+}
+
+setup_server_service() {
+	need useradd
+	get_root
+	step "Create user $SERVER_USER"
+	if id "$SERVER_USER" >/dev/null 2>&1; then
+		ok "already exists"
+	else
+		as_root useradd --system --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin "$SERVER_USER"
+		ok
+	fi
+	step "Create data folder"
+	as_root install -d -m 0750 -o "$SERVER_USER" -g "$SERVER_USER" "$DATA_DIR"
+	ok "$DATA_DIR"
+	step "Install systemd service"
+	server_unit > "$WORK/ravnd.service"
+	as_root install -m 0644 "$WORK/ravnd.service" "$UNIT_DIR/ravnd.service"
+	as_root systemctl daemon-reload
+	as_root systemctl enable ravnd >/dev/null 2>&1
+	ok "starts at every boot"
+	step "Start ravnd"
+	as_root systemctl restart ravnd
+	ok "port $PORT"
+	if ! wait_for_server; then
+		clear_line
+		status_line "31" "[FAIL]" "$CURRENT" ""
+		printf '\n\n'
+		CURRENT=""
+		as_root journalctl -u ravnd --no-pager -n 20 >&2 || true
+		fail "the ravnd service did not answer on port $PORT. Its last log lines are above."
+	fi
+	fingerprint="$(as_root "$INSTALL_DIR/ravnd" tls fingerprint)"
+	cat <<EOF
+$RULE
+  ravnd $VERSION is running, and it starts at every boot.
+
+    Address      https://$(hostname 2>/dev/null || echo localhost):$PORT
+    Fingerprint  $fingerprint
+    Data         $DATA_DIR
+
+  Use sudo for ravnd commands on this machine:
+    sudo ravnd alerts list -o table      what the detection rules found
+    sudo ravnd agent token create NAME   make a token for a host that sends logs
+    systemctl status ravnd               is the server running
+    journalctl -u ravnd                  the server log
+
+  Hosts that send logs must be able to reach port $PORT of this machine.
+  Documentation: https://github.com/$REPO#readme
+
+EOF
+}
+
+remove_service() {
+	[ -f "$UNIT_DIR/$1.service" ] || return 0
+	get_root
+	step "Remove service $1"
+	as_root systemctl disable --now "$1" >/dev/null 2>&1 || true
+	as_root rm -f "$UNIT_DIR/$1.service"
+	as_root systemctl daemon-reload
+	ok
+}
+
+remove_program() {
+	[ -f "$INSTALL_DIR/$1" ] || return 0
+	if [ -w "$INSTALL_DIR" ]; then
+		step "Remove program $1"
+		rm -f "$INSTALL_DIR/$1"
+	else
+		get_root
+		step "Remove program $1"
+		as_root rm -f "$INSTALL_DIR/$1"
+	fi
+	ok "$INSTALL_DIR/$1"
+}
+
+remove_user() {
+	id "$1" >/dev/null 2>&1 || return 0
+	step "Remove user $1"
+	as_root userdel "$1"
+	ok
+}
+
+uninstall() {
+	banner "uninstaller"
+	remove_service ravnd
+	remove_service ravnd-agent
+	remove_program ravnd
+	remove_program ravnd-agent
+	if [ "$PURGE" = yes ]; then
+		get_root
+		step "Remove data and config"
+		as_root rm -rf "$DATA_DIR" "$AGENT_STATE_DIR" "$CONFIG_DIR"
+		ok
+		remove_user "$SERVER_USER"
+		remove_user "$AGENT_USER"
+		printf '%s\n  ravnd is removed from this machine.\n\n' "$RULE"
+		return
+	fi
+	cat <<EOF
+$RULE
+  The programs and services are removed.
+  The data in $DATA_DIR and the config in $CONFIG_DIR are kept.
+  To remove them and the service users too, run: install.sh uninstall --purge
+
 EOF
 }
 
@@ -146,8 +533,9 @@ agent_groups() {
 }
 
 create_agent_user() {
+	step "Create user $AGENT_USER"
 	if id "$AGENT_USER" >/dev/null 2>&1; then
-		say "User $AGENT_USER already exists."
+		ok "already exists"
 		return
 	fi
 	groups="$(agent_groups)"
@@ -156,37 +544,44 @@ create_agent_user() {
 	else
 		as_root useradd --system --no-create-home --shell /usr/sbin/nologin "$AGENT_USER"
 	fi
-	say "Created user $AGENT_USER${groups:+ in groups $groups}."
+	ok "${groups:+groups $groups}"
 }
 
 install_unit() {
 	if ! command -v systemctl >/dev/null 2>&1 || [ ! -d "$UNIT_DIR" ]; then
-		say "systemd was not found, so no service was installed."
+		note "systemd was not found: no service was installed."
 		START_STEP="sudo -u $AGENT_USER $INSTALL_DIR/ravnd-agent -config $CONFIG_DIR/agent.json"
 		return
 	fi
 	START_STEP="sudo systemctl enable --now ravnd-agent && systemctl status ravnd-agent"
+	step "Install systemd service"
 	as_root install -m 0644 "$WORK/ravnd-agent.service" "$UNIT_DIR/ravnd-agent.service"
 	as_root systemctl daemon-reload
-	say "Installed $UNIT_DIR/ravnd-agent.service. The service is not started yet."
+	ok "not started yet"
 }
 
 install_agent() {
-	[ "$(detect_os)" = linux ] || fail "the agent runs on Linux only."
+	banner "agent installer"
+	prepare
+	[ "$os" = linux ] || fail "the agent runs on Linux only."
 	need useradd
-	arch="$(detect_arch)"
 	asset="ravnd-agent_${VERSION}_linux_${arch}"
-	say "Downloading ravnd-agent $VERSION for linux/$arch ..."
-	fetch SHA256SUMS
-	fetch_verified "$asset"
-	fetch_verified ravnd-agent.service
+	download SHA256SUMS "Download checksums"
+	download "$asset" "Download ravnd-agent"
+	download ravnd-agent.service "Download service file"
+	verify "$asset" "ravnd-agent"
+	verify ravnd-agent.service "service file"
+	get_root
 	install_program "$asset" ravnd-agent
 	create_agent_user
+	step "Create config folder"
 	as_root install -d -m 0750 -o root -g "$AGENT_USER" "$CONFIG_DIR"
+	ok "$CONFIG_DIR"
 	install_unit
 	cat <<EOF
+$RULE
+  ravnd-agent $VERSION is installed. It needs a token before it can start.
 
-Next steps:
   1. On the ravnd server, make a token and read the fingerprint:
        ravnd agent token create $(hostname 2>/dev/null || echo NAME)
        ravnd tls fingerprint
@@ -202,29 +597,27 @@ Next steps:
   3. Start the agent:
        $START_STEP
 
-Documentation: https://github.com/$REPO#add-an-agent
+  Documentation: https://github.com/$REPO#add-an-agent
+
 EOF
 }
 
 main() {
-	mode="${1:-server}"
+	mode="server"
+	for arg in "$@"; do
+		case "$arg" in
+			-h | --help | help) usage; exit 0 ;;
+			server | agent | uninstall) mode="$arg" ;;
+			--no-service) WANT_SERVICE="no" ;;
+			--purge) PURGE="yes" ;;
+			*) usage >&2; fail "unknown argument: $arg" ;;
+		esac
+	done
 	case "$mode" in
-		-h | --help | help) usage; exit 0 ;;
-		server | agent) ;;
-		*) usage >&2; fail "unknown argument: $mode" ;;
+		uninstall) uninstall ;;
+		agent) install_agent ;;
+		*) install_server ;;
 	esac
-	need curl
-	need awk
-	need install
-	[ -n "$VERSION" ] || VERSION="$(latest_version)"
-	VERSION="${VERSION#v}"
-	WORK="$(mktemp -d)"
-	trap 'rm -rf "$WORK"' EXIT
-	if [ "$mode" = agent ]; then
-		install_agent
-	else
-		install_server
-	fi
 }
 
 main "$@"
