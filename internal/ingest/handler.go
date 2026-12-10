@@ -2,11 +2,13 @@ package ingest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Ravn-d/ravnd-core/internal/agentauth"
@@ -15,8 +17,13 @@ import (
 
 const maxBodyBytes = 16 << 20
 
+type Record struct {
+	Event logparse.Event
+	Key   string
+}
+
 type Store interface {
-	InsertEvent(ctx context.Context, ev logparse.Event) error
+	InsertBatch(ctx context.Context, records []Record) (int, error)
 }
 
 type agentLog struct {
@@ -65,34 +72,46 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.reply(w, http.StatusForbidden, map[string]interface{}{"error": "agent_id does not match the token"})
 		return
 	}
-	stored, err := h.storeBatch(r.Context(), batch)
+	stored, err := h.store.InsertBatch(r.Context(), h.parseBatch(batch))
 	if err != nil {
-		h.reply(w, http.StatusInternalServerError, map[string]interface{}{"error": err.Error(), "stored": stored})
+		h.reply(w, http.StatusInternalServerError, map[string]interface{}{"error": err.Error(), "stored": 0})
 		return
 	}
-	h.reply(w, http.StatusAccepted, map[string]interface{}{"status": "accepted", "agent_id": batch.AgentID, "stored": stored})
+	h.reply(w, http.StatusAccepted, map[string]interface{}{
+		"status": "accepted", "agent_id": batch.AgentID, "stored": stored, "duplicates": len(batch.Logs) - stored,
+	})
 }
 
-func (h *Handler) storeBatch(ctx context.Context, batch agentBatch) (int, error) {
+func (h *Handler) parseBatch(batch agentBatch) []Record {
 	loc := h.batchLocation(batch.Timezone)
-	for i, entry := range batch.Logs {
+	records := make([]Record, 0, len(batch.Logs))
+	for _, entry := range batch.Logs {
 		received := entry.Timestamp
 		if received.IsZero() {
 			received = batch.Timestamp
 		}
-		ev := logparse.Parse(logparse.Input{
-			Line:       entry.Message,
-			Collector:  entry.Labels["collector"],
-			Path:       entry.Labels["path"],
-			AgentID:    batch.AgentID,
-			ReceivedAt: received,
-			Location:   loc,
+		collector, path := entry.Labels["collector"], entry.Labels["path"]
+		records = append(records, Record{
+			Event: logparse.Parse(logparse.Input{
+				Line:       entry.Message,
+				Collector:  collector,
+				Path:       path,
+				AgentID:    batch.AgentID,
+				ReceivedAt: received,
+				Location:   loc,
+			}),
+			Key: ingestKey(batch.AgentID, collector, path, entry.Labels["position"], entry.Message),
 		})
-		if err := h.store.InsertEvent(ctx, ev); err != nil {
-			return i, fmt.Errorf("store log %d: %w", i, err)
-		}
 	}
-	return len(batch.Logs), nil
+	return records
+}
+
+func ingestKey(agentID, collector, path, position, message string) string {
+	if position == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(strings.Join([]string{agentID, collector, path, position, message}, "\x00")))
+	return hex.EncodeToString(sum[:])
 }
 
 func (h *Handler) batchLocation(name string) *time.Location {

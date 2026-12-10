@@ -85,3 +85,24 @@ func TestSendReportsRejection(t *testing.T) {
 		t.Fatalf("error %v, want ErrRejected", err)
 	}
 }
+
+func TestSendCarriesThePositionLabel(t *testing.T) {
+	srv, got := server(t, http.StatusAccepted)
+	records := sample()
+	records[0].Position = "file:77:1024"
+	if err := ship.NewClient(srv.URL, "secret-token", "jetson01", "Etc/UTC", nil).Send(t.Context(), records); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	logs, ok := got.batch["logs"].([]interface{})
+	if !ok || len(logs) != 1 {
+		t.Fatalf("logs %v, want one entry", got.batch["logs"])
+	}
+	entry, ok := logs[0].(map[string]interface{})
+	if !ok {
+		t.Fatalf("log entry is %T", logs[0])
+	}
+	labels, ok := entry["labels"].(map[string]interface{})
+	if !ok || labels["position"] != "file:77:1024" {
+		t.Fatalf("labels %v, want position file:77:1024", entry["labels"])
+	}
+}

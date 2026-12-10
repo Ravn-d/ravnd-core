@@ -123,10 +123,11 @@ func (f *File) readFrom(path string, max int) (records []Record, err error) {
 		if err != nil {
 			return records, fmt.Errorf("read %s: %w", path, err)
 		}
+		position := fmt.Sprintf("file:%d:%d", f.inode, f.pending)
 		f.pending += int64(len(line))
 		text := strings.TrimRight(line, "\r\n")
 		if text != "" {
-			records = append(records, Record{ReadAt: readAt, Message: text, Collector: f.collector, Path: f.path})
+			records = append(records, Record{ReadAt: readAt, Message: text, Collector: f.collector, Path: f.path, Position: position})
 		}
 	}
 	return records, nil

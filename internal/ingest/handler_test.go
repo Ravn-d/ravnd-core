@@ -20,12 +20,14 @@ type recordingStore struct {
 	err    error
 }
 
-func (s *recordingStore) InsertEvent(_ context.Context, ev logparse.Event) error {
+func (s *recordingStore) InsertBatch(_ context.Context, records []ingest.Record) (int, error) {
 	if s.err != nil {
-		return s.err
+		return 0, s.err
 	}
-	s.events = append(s.events, ev)
-	return nil
+	for _, record := range records {
+		s.events = append(s.events, record.Event)
+	}
+	return len(records), nil
 }
 
 func post(t *testing.T, store ingest.Store, body string) *httptest.ResponseRecorder {

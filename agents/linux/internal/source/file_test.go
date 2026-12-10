@@ -150,3 +150,57 @@ func TestReadHonoursTheMaximum(t *testing.T) {
 	expectMessages(t, messages(t, src, 2), "1", "2")
 	expectMessages(t, messages(t, src, 2), "3")
 }
+
+func positions(t *testing.T, src source.Source, max int) []string {
+	t.Helper()
+	records, err := src.Read(max)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	out := make([]string, 0, len(records))
+	for _, r := range records {
+		out = append(out, r.Position)
+	}
+	return out
+}
+
+func TestFilePositionsAreStableAcrossAnUncommittedRestart(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth.log")
+	appendText(t, path, "one\ntwo\nthree\n")
+
+	first := positions(t, openFile(t, path, dir, true), 10)
+	if len(first) != 3 {
+		t.Fatalf("want 3 positions, got %v", first)
+	}
+	seen := map[string]bool{}
+	for _, p := range first {
+		if p == "" || seen[p] {
+			t.Fatalf("positions must be set and unique, got %v", first)
+		}
+		seen[p] = true
+	}
+
+	appendText(t, path, "four\n")
+	again := positions(t, openFile(t, path, dir, true), 10)
+	if len(again) != 4 || !equal(again[:3], first) {
+		t.Fatalf("a re-read after a crash must give the same positions: first %v, again %v", first, again)
+	}
+}
+
+func TestFilePositionsContinueAfterCommit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "auth.log")
+	appendText(t, path, "one\ntwo\n")
+
+	src := openFile(t, path, dir, true)
+	before := positions(t, src, 10)
+	if err := src.Commit(); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	appendText(t, path, "three\n")
+	after := positions(t, openFile(t, path, dir, true), 10)
+	if len(after) != 1 || after[0] == before[0] || after[0] == before[1] {
+		t.Fatalf("a new line needs a new position: before %v, after %v", before, after)
+	}
+}

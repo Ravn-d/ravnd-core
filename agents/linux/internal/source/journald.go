@@ -122,7 +122,7 @@ func (j *Journal) Read(max int) ([]Record, error) {
 				return records, j.restart()
 			}
 			j.pending = line.cursor
-			records = append(records, Record{ReadAt: readAt, Message: line.text, Collector: "journald"})
+			records = append(records, Record{ReadAt: readAt, Message: line.text, Collector: "journald", Position: "journal:" + line.cursor})
 		default:
 			return records, nil
 		}

@@ -14,6 +14,7 @@ type Record struct {
 	Message   string
 	Collector string
 	Path      string
+	Position  string
 }
 
 type Source interface {

@@ -62,7 +62,7 @@ func (c *Client) encode(records []source.Record) ([]byte, error) {
 		batch.Logs = append(batch.Logs, wireLog{
 			Timestamp: r.ReadAt.UTC(),
 			Message:   r.Message,
-			Labels:    map[string]string{"collector": r.Collector, "path": r.Path},
+			Labels:    recordLabels(r),
 		})
 	}
 	body, err := json.Marshal(batch)
@@ -70,6 +70,14 @@ func (c *Client) encode(records []source.Record) ([]byte, error) {
 		return nil, fmt.Errorf("encode batch: %w", err)
 	}
 	return body, nil
+}
+
+func recordLabels(r source.Record) map[string]string {
+	labels := map[string]string{"collector": r.Collector, "path": r.Path}
+	if r.Position != "" {
+		labels["position"] = r.Position
+	}
+	return labels
 }
 
 func (c *Client) Send(ctx context.Context, records []source.Record) (err error) {

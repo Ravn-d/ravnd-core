@@ -410,6 +410,20 @@ var migrations = []Migration{
 		`,
 		Down: `DROP TABLE IF EXISTS agent_tokens;`,
 	},
+	{
+		Version: 14,
+		Name:    "add_ingest_key_to_log_events",
+		Up: `
+			ALTER TABLE log_events ADD COLUMN ingest_key TEXT;
+
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_log_events_ingest_key
+				ON log_events(ingest_key) WHERE ingest_key IS NOT NULL;
+		`,
+		Down: `
+			DROP INDEX IF EXISTS idx_log_events_ingest_key;
+			ALTER TABLE log_events DROP COLUMN ingest_key;
+		`,
+	},
 }
 
 // GetMigrations returns all available migrations

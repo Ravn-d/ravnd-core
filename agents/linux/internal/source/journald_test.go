@@ -82,3 +82,18 @@ func TestJournalResumesAfterCommittedCursor(t *testing.T) {
 		t.Fatalf("second start used cursor %q, want the committed cursor s=1;i=2", got)
 	}
 }
+
+func TestJournalRecordsCarryTheirCursorAsPosition(t *testing.T) {
+	fake := &fakeJournal{output: journalLines}
+	src, err := source.NewJournal(t.Context(), t.TempDir(), source.AuthMatches, fake.start)
+	if err != nil {
+		t.Fatalf("new journal: %v", err)
+	}
+	records := readAll(t, src)
+	if len(records) != 2 {
+		t.Fatalf("want 2 records, got %d", len(records))
+	}
+	if !strings.HasPrefix(records[0].Position, "journal:") || records[0].Position == records[1].Position {
+		t.Fatalf("each journal record needs its own cursor position, got %q and %q", records[0].Position, records[1].Position)
+	}
+}
