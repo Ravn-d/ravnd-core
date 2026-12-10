@@ -54,6 +54,9 @@ ravnd makes no outside connections.`,
 }
 
 func openProvider(ctx context.Context, readOnly bool) (*sqlite.SQLiteProvider, error) {
+	if err := checkDatabaseFolder(dbPath); err != nil {
+		return nil, err
+	}
 	cfg := sqlite.DefaultConfig()
 	cfg.Path = dbPath
 	cfg.ReadOnly = readOnly
@@ -172,7 +175,8 @@ func printNestedFields(w *textout.Writer, fields map[string]interface{}) {
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVar(&dbPath, "db-path", "./data/ravnd.db", "path to SQLite database")
+	rootCmd.PersistentFlags().StringVar(&dbPath, "db-path", defaultDBPath, "path to the SQLite database (default: /var/lib/ravnd/ravnd.db on an installed server, else ./data/ravnd.db)")
+	rootCmd.PersistentPreRunE = prepareDatabaseAccess
 	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "json", "output format (json|table)")
 
 	rootCmd.AddCommand(initCmd)
