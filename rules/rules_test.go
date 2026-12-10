@@ -39,3 +39,15 @@ func TestEachRuleFileIsNamedAfterItsID(t *testing.T) {
 		}
 	}
 }
+
+func TestEachBuiltinRulePassesItsOwnTests(t *testing.T) {
+	loaded, err := detect.Load(rules.Builtin, "builtin")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	for _, rule := range loaded {
+		if err := detect.RunTests(t.Context(), rule); err != nil {
+			t.Errorf("%v", err)
+		}
+	}
+}

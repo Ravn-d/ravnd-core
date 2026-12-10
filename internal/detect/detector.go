@@ -1,0 +1,97 @@
+package detect
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"time"
+
+	"github.com/Ravn-d/ravnd-core/internal/ingest"
+)
+
+const MatchWindow = time.Hour
+
+type Detector struct {
+	rules []Rule
+	now   func() time.Time
+}
+
+func NewDetector(rules []Rule) *Detector {
+	return &Detector{rules: rules, now: time.Now}
+}
+
+func (d *Detector) Detect(ctx context.Context, tx *sql.Tx, events []ingest.StoredEvent) error {
+	for _, rule := range d.rules {
+		if rule.Kind != KindMatch {
+			continue
+		}
+		for _, stored := range events {
+			if !rule.Matches(stored.Event) {
+				continue
+			}
+			if err := d.record(ctx, tx, rule, stored); err != nil {
+				return fmt.Errorf("rule %s: %w", rule.ID, err)
+			}
+		}
+	}
+	return nil
+}
+
+const upsertAlertSQL = `
+	INSERT INTO alerts (
+		id, dedup_key, rule_id, rule_version, title, severity, severity_id, group_key,
+		host, username, source_ip, process_name, agent_id,
+		window_start, first_seen, last_seen, event_count, created_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+	ON CONFLICT(dedup_key) DO UPDATE SET
+		event_count = event_count + 1,
+		first_seen = MIN(first_seen, excluded.first_seen),
+		last_seen = MAX(last_seen, excluded.last_seen)
+	RETURNING id`
+
+func (d *Detector) record(ctx context.Context, tx *sql.Tx, rule Rule, stored ingest.StoredEvent) error {
+	severityID, err := rule.SeverityID()
+	if err != nil {
+		return err
+	}
+	id, err := newAlertID()
+	if err != nil {
+		return err
+	}
+	ev := stored.Event
+	at := ev.Timestamp.UTC()
+	window := at.Truncate(MatchWindow)
+	group := rule.groupOf(ev)
+	key := groupKey(rule.groupFields(), group)
+	dedup := fmt.Sprintf("%s|%s|%d", rule.ID, key, window.Unix())
+
+	var alertID string
+	err = tx.QueryRowContext(ctx, upsertAlertSQL,
+		id, dedup, rule.ID, rule.Version, rule.Title, rule.Severity, severityID, key,
+		nullText(group["host"]), nullText(group["user"]), nullText(group["source_ip"]),
+		nullText(group["process"]), nullText(group["agent_id"]),
+		window, at, at, d.now().UTC(),
+	).Scan(&alertID)
+	if err != nil {
+		return fmt.Errorf("store alert: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO alert_events (alert_id, event_id) VALUES (?, ?)`, alertID, stored.ID); err != nil {
+		return fmt.Errorf("link event to alert: %w", err)
+	}
+	return nil
+}
+
+func newAlertID() (string, error) {
+	raw := make([]byte, 6)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("make alert id: %w", err)
+	}
+	return hex.EncodeToString(raw), nil
+}
+
+func nullText(value string) sql.NullString {
+	return sql.NullString{String: value, Valid: value != ""}
+}
