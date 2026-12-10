@@ -16,6 +16,12 @@ CONFIG_DIR="/etc/ravnd"
 UNIT_DIR="/etc/systemd/system"
 WANT_SERVICE="yes"
 WANT_ENROLL="yes"
+ASSUME_YES="no"
+SERVER_HOST=""
+HOST_NOTE=""
+PORT_NOTE=""
+OWN_PORT=""
+SERVICE_PLAN="yes"
 JOIN_SERVER=""
 JOIN_CODE=""
 JOIN_FINGERPRINT=""
@@ -139,7 +145,10 @@ Install ravnd from the latest GitHub release.
 
 Usage:
   install.sh                 Install the ravnd server. On Linux with systemd it becomes a
-                             service that starts now and at every boot.
+                             service that starts now and at every boot. In a terminal it
+                             shows the settings first and waits for Enter.
+  install.sh --yes           Do not ask. Use the settings that were found or given.
+  install.sh --address NAME  The name or IP address that hosts use to reach this server.
   install.sh --no-service    Install the ravnd program only.
   install.sh --no-enroll     Do not make a join code for a first host at the end.
   install.sh agent --server URL --join CODE --fingerprint FP
@@ -154,7 +163,7 @@ Usage:
 Settings (environment variables):
   RAVND_VERSION       Install this version, for example 0.1.0. Default: the latest release.
   RAVND_INSTALL_DIR   Where to put the program. Default: /usr/local/bin.
-  RAVND_PORT          The port of the server service. Default: 8080.
+  RAVND_PORT          The port of the server service. Default: 8080, or the next free port.
   NO_COLOR            Set it to print without colors.
 
 The script checks the SHA-256 checksum of every file before it installs anything.
@@ -326,9 +335,232 @@ prepare() {
 	trap 'rm -rf "$WORK"' EXIT
 }
 
+can_ask() {
+	[ "$ASSUME_YES" = no ] && [ "$UI_TTY" = yes ] && (: < /dev/tty) 2>/dev/null
+}
+
+ask() {
+	printf '  %s [%s]: ' "$1" "$2"
+	REPLY=""
+	IFS= read -r REPLY < /dev/tty || REPLY=""
+	[ -n "$REPLY" ] || REPLY="$2"
+}
+
+ask_yes_no() {
+	while :; do
+		ask "$1 (yes or no)" "$2"
+		case "$REPLY" in
+			y | Y | yes | Yes | YES) REPLY="yes"; return ;;
+			n | N | no | No | NO) REPLY="no"; return ;;
+		esac
+		printf '  Please answer yes or no.\n'
+	done
+}
+
+valid_port() {
+	case "$1" in
+		'' | *[!0-9]*) return 1 ;;
+	esac
+	[ "${#1}" -le 5 ] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+port_in_use() {
+	command -v ss >/dev/null 2>&1 || return 1
+	[ -n "$(ss -ltnH "sport = :$1" 2>/dev/null)" ]
+}
+
+installed_port() {
+	[ -f "$UNIT_DIR/ravnd.service" ] || return 0
+	sed -n 's/^ExecStart=.* --port \([0-9][0-9]*\).*/\1/p' "$UNIT_DIR/ravnd.service" | head -n 1
+}
+
+port_usable() {
+	[ "$1" = "$OWN_PORT" ] || ! port_in_use "$1"
+}
+
+choose_port() {
+	OWN_PORT="$(installed_port)"
+	if [ -n "${RAVND_PORT:-}" ]; then
+		valid_port "$PORT" || fail "RAVND_PORT must be a number from 1 to 65535, got: $PORT"
+		port_usable "$PORT" || fail "port $PORT is in use by another program. Give a free one with RAVND_PORT."
+		PORT_NOTE="set with RAVND_PORT"
+		return
+	fi
+	if [ -n "$OWN_PORT" ]; then
+		PORT="$OWN_PORT"
+		PORT_NOTE="kept from the installed service"
+		return
+	fi
+	candidate=8080
+	while [ "$candidate" -le 8099 ]; do
+		if ! port_in_use "$candidate"; then
+			PORT="$candidate"
+			PORT_NOTE="free"
+			[ "$candidate" = 8080 ] || PORT_NOTE="8080 is in use; this is the next free port"
+			return
+		fi
+		candidate=$((candidate + 1))
+	done
+	fail "no port from 8080 to 8099 is free. Give one with RAVND_PORT."
+}
+
+find_addresses() {
+	ADDR_HOST="$(hostname 2>/dev/null || echo localhost)"
+	ADDR_LAN=""
+	ADDR_TAILNET=""
+	if command -v ip >/dev/null 2>&1; then
+		ADDR_LAN="$(ip -4 route get 1.1.1.1 2>/dev/null |
+			awk '{ for (i = 1; i < NF; i++) if ($i == "src") { print $(i + 1); exit } }')"
+	fi
+	if command -v tailscale >/dev/null 2>&1; then
+		ADDR_TAILNET="$(tailscale status --self=true --peers=false --json 2>/dev/null |
+			sed -n 's/.*"DNSName": *"\([^"]*[^".]\)\.*".*/\1/p' | head -n 1)"
+		[ -n "$ADDR_TAILNET" ] || ADDR_TAILNET="$(tailscale ip -4 2>/dev/null | head -n 1)"
+	fi
+	if [ -n "$SERVER_HOST" ]; then
+		HOST_NOTE="set with --address"
+		return
+	fi
+	if [ -f "$UNIT_DIR/ravnd.service" ]; then
+		get_root
+		saved="$(as_root cat "$DATA_DIR/server-host" 2>/dev/null || true)"
+		if SERVER_HOST="$(clean_address "$saved")"; then
+			HOST_NOTE="kept from the installed service"
+			return
+		fi
+	fi
+	SERVER_HOST="$ADDR_HOST"
+	HOST_NOTE="the host name of this machine"
+}
+
+clean_address() {
+	value="${1#https://}"
+	value="${value#http://}"
+	value="${value%%/*}"
+	case "$value" in
+		\[*) ;;
+		*:*) value="${value%%:*}" ;;
+	esac
+	case "$value" in
+		'' | *[!A-Za-z0-9._:\[\]-]*) return 1 ;;
+	esac
+	printf '%s' "$value"
+}
+
+review_line() {
+	printf '    %s %s %s\n' "$1" "$(leader "$1")" "$2"
+}
+
+show_review() {
+	printf '\n  Settings\n'
+	review_line "Version" "$VERSION"
+	review_line "Program folder" "$INSTALL_DIR"
+	if [ -f "$INSTALL_DIR/ravnd" ]; then
+		review_line "Installed now" "an older install is replaced; its data is kept"
+	fi
+	if [ "$SERVICE_PLAN" != yes ]; then
+		review_line "Service" "no ($SERVICE_NOTE)"
+		return
+	fi
+	review_line "Service" "yes, starts now and at every boot"
+	review_line "Port" "$PORT ($PORT_NOTE)"
+	review_line "Address for hosts" "$SERVER_HOST ($HOST_NOTE)"
+	review_line "Code for a first host" "$WANT_ENROLL"
+}
+
+change_port() {
+	while :; do
+		ask "Port of the server" "$PORT"
+		if ! valid_port "$REPLY"; then
+			printf '  A port is a number from 1 to 65535.\n'
+		elif ! port_usable "$REPLY"; then
+			printf '  Port %s is in use by another program.\n' "$REPLY"
+		else
+			[ "$REPLY" = "$PORT" ] || PORT_NOTE="you chose it"
+			PORT="$REPLY"
+			return
+		fi
+	done
+}
+
+change_address() {
+	printf '\n  Hosts use this address to reach the server. Pick one they can all reach.\n'
+	printf '    1  %s (the host name of this machine)\n' "$ADDR_HOST"
+	[ -z "$ADDR_LAN" ] || printf '    2  %s (its address on the local network)\n' "$ADDR_LAN"
+	[ -z "$ADDR_TAILNET" ] || printf '    3  %s (its name on the tailnet)\n' "$ADDR_TAILNET"
+	while :; do
+		ask "A number, or type a name or an address" "$SERVER_HOST"
+		case "$REPLY" in
+			1) SERVER_HOST="$ADDR_HOST"; HOST_NOTE="the host name of this machine"; return ;;
+			2) if [ -n "$ADDR_LAN" ]; then SERVER_HOST="$ADDR_LAN"; HOST_NOTE="local network"; return; fi ;;
+			3) if [ -n "$ADDR_TAILNET" ]; then SERVER_HOST="$ADDR_TAILNET"; HOST_NOTE="tailnet"; return; fi ;;
+			*[!0-9]*)
+				if cleaned="$(clean_address "$REPLY")"; then
+					[ "$cleaned" = "$SERVER_HOST" ] || HOST_NOTE="you chose it"
+					SERVER_HOST="$cleaned"
+					return
+				fi
+				;;
+		esac
+		printf '  That is not a number from the list, a name or an address.\n'
+	done
+}
+
+change_settings() {
+	printf '\n  Press Enter to keep a value.\n'
+	if [ "$SERVICE_POSSIBLE" = yes ]; then
+		ask_yes_no "Run ravnd as a service that starts at every boot" "$SERVICE_PLAN"
+		SERVICE_PLAN="$REPLY"
+		[ "$SERVICE_PLAN" = yes ] || SERVICE_NOTE="you chose the program only"
+	fi
+	[ "$SERVICE_PLAN" = yes ] || return 0
+	change_port
+	change_address
+	ask_yes_no "Make a join code for a first host at the end" "$WANT_ENROLL"
+	WANT_ENROLL="$REPLY"
+}
+
+plan_server() {
+	SERVICE_PLAN="yes"
+	SERVICE_POSSIBLE="yes"
+	SERVICE_NOTE=""
+	if [ "$os" != linux ]; then
+		SERVICE_NOTE="a service is set up on Linux only"
+	elif ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
+		SERVICE_NOTE="systemd is not running here"
+	fi
+	if [ -n "$SERVICE_NOTE" ]; then
+		SERVICE_PLAN="no"
+		SERVICE_POSSIBLE="no"
+	elif [ "$WANT_SERVICE" = no ]; then
+		SERVICE_PLAN="no"
+		SERVICE_NOTE="--no-service was given"
+	fi
+	if [ "$SERVICE_POSSIBLE" = yes ]; then
+		choose_port
+		find_addresses
+	fi
+	show_review
+	can_ask || return 0
+	while :; do
+		printf '\n  Press Enter to install with these settings, c to change them, q to stop: '
+		REPLY=""
+		IFS= read -r REPLY < /dev/tty || REPLY="q"
+		case "$REPLY" in
+			'' | y | Y | yes) break ;;
+			c | C) change_settings; show_review ;;
+			q | Q) printf '\n  Nothing was installed.\n\n'; exit 0 ;;
+			*) printf '  Press Enter, c or q.\n' ;;
+		esac
+	done
+	printf '\n'
+}
+
 install_server() {
 	banner "server installer"
 	prepare
+	plan_server
+	WANT_SERVICE="$SERVICE_PLAN"
 	asset="ravnd_${VERSION}_${os}_${arch}"
 	download SHA256SUMS "Download checksums"
 	download "$asset" "Download ravnd"
@@ -427,6 +659,17 @@ wait_for_server() {
 	return 1
 }
 
+save_server_host() {
+	if [ -z "$SERVER_HOST" ] || [ "$SERVER_HOST" = "$(hostname 2>/dev/null || echo localhost)" ]; then
+		as_root rm -f "$DATA_DIR/server-host"
+		return
+	fi
+	step "Save the address for hosts"
+	printf '%s\n' "$SERVER_HOST" > "$WORK/server-host"
+	as_root install -m 0644 -o "$SERVER_USER" -g "$SERVER_USER" "$WORK/server-host" "$DATA_DIR/server-host"
+	ok "$SERVER_HOST"
+}
+
 setup_server_service() {
 	need useradd
 	get_root
@@ -440,6 +683,7 @@ setup_server_service() {
 	step "Create data folder"
 	as_root install -d -m 0750 -o "$SERVER_USER" -g "$SERVER_USER" "$DATA_DIR"
 	ok "$DATA_DIR"
+	save_server_host
 	step "Install systemd service"
 	server_unit > "$WORK/ravnd.service"
 	as_root install -m 0644 "$WORK/ravnd.service" "$UNIT_DIR/ravnd.service"
@@ -462,7 +706,7 @@ setup_server_service() {
 $RULE
   ravnd $VERSION is running, and it starts at every boot.
 
-    Address      https://$(hostname 2>/dev/null || echo localhost):$PORT
+    Address      https://${SERVER_HOST:-localhost}:$PORT
     Fingerprint  $fingerprint
     Data         $DATA_DIR
 
@@ -483,7 +727,7 @@ EOF
 first_host() {
 	[ "$WANT_ENROLL" = yes ] || return 0
 	"$INSTALL_DIR/ravnd" agent --help 2>/dev/null | grep -q '^  enroll ' || return 0
-	as_root "$INSTALL_DIR/ravnd" agent enroll > "$WORK/enroll.out" 2>/dev/null || return 0
+	as_root "$INSTALL_DIR/ravnd" agent enroll --url "https://${SERVER_HOST:-localhost}:$PORT" > "$WORK/enroll.out" 2>/dev/null || return 0
 	printf '%s\n  Add your first host\n\n' "$RULE"
 	sed 's/^./  &/' "$WORK/enroll.out"
 	printf '  For a new code later: sudo ravnd agent enroll\n\n'
@@ -739,13 +983,15 @@ main() {
 			server | agent | uninstall) mode="$1" ;;
 			--no-service) WANT_SERVICE="no" ;;
 			--no-enroll) WANT_ENROLL="no" ;;
+			-y | --yes) ASSUME_YES="yes" ;;
 			--purge) PURGE="yes" ;;
-			--server | --join | --fingerprint | --agent-id)
+			--server | --join | --fingerprint | --agent-id | --address)
 				[ $# -ge 2 ] || fail "$1 needs a value. See: install.sh --help"
 				case "$1" in
 					--server) JOIN_SERVER="$2" ;;
 					--join) JOIN_CODE="$2" ;;
 					--fingerprint) JOIN_FINGERPRINT="$2" ;;
+					--address) SERVER_HOST="$(clean_address "$2")" || fail "--address must be a host name or an IP address, got: $2" ;;
 					*) JOIN_AGENT_ID="$2" ;;
 				esac
 				shift
