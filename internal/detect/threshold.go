@@ -18,43 +18,57 @@ type hit struct {
 }
 
 func (d *Detector) recordHit(ctx context.Context, tx *sql.Tx, rule Rule, stored ingest.StoredEvent) error {
-	ev := stored.Event
-	group := rule.groupOf(ev)
+	group := rule.groupOf(stored.Event)
 	for _, field := range rule.GroupBy {
 		if group[field] == "" {
 			return nil
 		}
 	}
 	key := groupKey(rule.GroupBy, group)
-	now := ev.Timestamp.UTC().UnixMicro()
-	within := rule.Threshold.Within.Std().Microseconds()
+	at := stored.Event.Timestamp.UTC().UnixMicro()
 
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO rule_hits (rule_id, event_id, group_key, at_micros, distinct_value) VALUES (?, ?, ?, ?, ?)`,
-		rule.ID, stored.ID, key, now, fieldValue(ev, rule.Threshold.Distinct)); err != nil {
-		return fmt.Errorf("store rule hit: %w", err)
-	}
-
-	alertID, err := incidentNear(ctx, tx, rule.ID, key, now-within, now+within)
-	if err != nil {
+	added, err := storeHit(ctx, tx, rule, stored, key, at)
+	if err != nil || !added {
 		return err
 	}
-	if alertID == "" {
-		window, err := hitsBetween(ctx, tx, rule.ID, key, now-within, now)
-		if err != nil {
-			return err
-		}
-		if countHits(window, rule.Threshold.Distinct != "") < rule.Threshold.Count {
-			return nil
-		}
-		alertID, err = d.openIncident(ctx, tx, rule, key, group, window)
-		if err != nil {
-			return err
-		}
-	} else if err := linkEvent(ctx, tx, alertID, stored.ID); err != nil {
+	alertID, err := d.placeHit(ctx, tx, rule, stored.ID, key, group, at)
+	if err != nil || alertID == "" {
 		return err
 	}
 	return refreshIncident(ctx, tx, rule.ID, alertID)
+}
+
+func storeHit(ctx context.Context, tx *sql.Tx, rule Rule, stored ingest.StoredEvent, key string, at int64) (bool, error) {
+	result, err := tx.ExecContext(ctx,
+		`INSERT OR IGNORE INTO rule_hits (rule_id, event_id, group_key, at_micros, distinct_value) VALUES (?, ?, ?, ?, ?)`,
+		rule.ID, stored.ID, key, at, fieldValue(stored.Event, rule.Threshold.Distinct))
+	if err != nil {
+		return false, fmt.Errorf("store rule hit: %w", err)
+	}
+	added, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store rule hit: %w", err)
+	}
+	return added > 0, nil
+}
+
+func (d *Detector) placeHit(ctx context.Context, tx *sql.Tx, rule Rule, eventID, key string, group map[string]string, at int64) (string, error) {
+	within := rule.Threshold.Within.Std().Microseconds()
+	alertID, err := incidentNear(ctx, tx, rule.ID, key, at-within, at+within)
+	if err != nil {
+		return "", err
+	}
+	if alertID != "" {
+		return alertID, linkEvent(ctx, tx, alertID, eventID)
+	}
+	window, err := hitsBetween(ctx, tx, rule.ID, key, at-within, at)
+	if err != nil {
+		return "", err
+	}
+	if countHits(window, rule.Threshold.Distinct != "") < rule.Threshold.Count {
+		return "", nil
+	}
+	return d.openIncident(ctx, tx, rule, key, group, window)
 }
 
 func incidentNear(ctx context.Context, tx *sql.Tx, ruleID, key string, from, to int64) (string, error) {

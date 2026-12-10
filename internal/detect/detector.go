@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 
@@ -52,7 +53,24 @@ const upsertAlertSQL = `
 		last_seen = MAX(last_seen, excluded.last_seen)
 	RETURNING id`
 
+func alreadyAlerted(ctx context.Context, tx *sql.Tx, ruleID, eventID string) (bool, error) {
+	var found int
+	err := tx.QueryRowContext(ctx, `
+		SELECT 1 FROM alert_events ae JOIN alerts a ON a.id = ae.alert_id
+		WHERE a.rule_id = ? AND ae.event_id = ? LIMIT 1`, ruleID, eventID).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check event: %w", err)
+	}
+	return true, nil
+}
+
 func (d *Detector) record(ctx context.Context, tx *sql.Tx, rule Rule, stored ingest.StoredEvent) error {
+	if seen, err := alreadyAlerted(ctx, tx, rule.ID, stored.ID); err != nil || seen {
+		return err
+	}
 	severityID, err := rule.SeverityID()
 	if err != nil {
 		return err

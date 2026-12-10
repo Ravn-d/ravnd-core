@@ -139,3 +139,11 @@ func (s *AlertStore) CountForRule(ctx context.Context, ruleID string) (int, erro
 	}
 	return n, nil
 }
+
+func (s *AlertStore) Count(ctx context.Context) (int, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM alerts`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count alerts: %w", err)
+	}
+	return n, nil
+}
