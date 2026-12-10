@@ -1,5 +1,6 @@
 [Unit]
 Description=ravnd log agent
+Documentation=https://github.com/Ravn-d/ravnd-core
 After=network-online.target
 Wants=network-online.target
 
@@ -7,14 +8,26 @@ Wants=network-online.target
 ExecStart=/usr/local/bin/ravnd-agent -config /etc/ravnd/agent.json
 Restart=on-failure
 RestartSec=5
-DynamicUser=yes
+User=ravnd-agent
+Group=ravnd-agent
 SupplementaryGroups=adm systemd-journal
 StateDirectory=ravnd-agent
+StateDirectoryMode=0750
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 NoNewPrivileges=yes
-ReadOnlyPaths=/var/log /etc/ravnd
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target
