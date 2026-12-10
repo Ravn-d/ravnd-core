@@ -39,11 +39,45 @@ your machines.
 
 ## Requirements
 
-- Go 1.26.12 or later to build.
 - The agent runs on Linux (tested on Ubuntu 18.04 on ARM64).
-- The server builds for Linux, macOS and Windows. It is tested on Linux.
+- The server runs on Linux and macOS, and builds for Windows. It is tested on Linux.
 
-## Build
+## Install
+
+On the machine that will run the server:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh
+```
+
+On each Linux host that will send logs:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh -s agent
+```
+
+The script finds the latest release, downloads the program for your system (Linux or macOS,
+x86-64 or ARM64) and checks its SHA-256 checksum. If the checksum is wrong, it installs
+nothing. It puts the program in `/usr/local/bin` and asks for `sudo` only for that. With
+`agent`, it also creates the `ravnd-agent` user and installs the systemd service, but it does
+not start the service: the agent needs a token first (see [Add an agent](#add-an-agent)).
+
+If you prefer to read a script before you run it:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh
+less install.sh
+sh install.sh            # or: sh install.sh agent
+```
+
+Set `RAVND_VERSION=0.1.0` to install one specific version, and `RAVND_INSTALL_DIR` to
+install somewhere else. You can also download the files yourself from the
+[releases page](https://github.com/Ravn-d/ravnd-core/releases) and check them with
+`sha256sum -c SHA256SUMS`.
+
+## Build from source
+
+You need Go 1.26.12 or later.
 
 ```bash
 git clone https://github.com/Ravn-d/ravnd-core.git
@@ -131,8 +165,9 @@ ravnd search '{host="web01"}'
 
 ### Run the agent as a service
 
-To start the agent at boot, run it as a systemd service with its own user. The unit file is
-`agents/linux/ravnd-agent.service`. It works with systemd 237 and later.
+To start the agent at boot, run it as a systemd service with its own user. `install.sh agent`
+does these steps for you, except for the config file and the last two commands. The unit file
+is `agents/linux/ravnd-agent.service`. It works with systemd 237 and later.
 
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin \
