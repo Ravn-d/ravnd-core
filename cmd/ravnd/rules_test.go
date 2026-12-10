@@ -63,8 +63,17 @@ func TestRulesDirReplacesABuiltinRule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rules list: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "my stricter copy") || strings.Contains(out, "built-in") {
+	var row string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "sudo-not-in-sudoers ") {
+			row = l
+		}
+	}
+	if !strings.Contains(row, "my stricter copy") || strings.Contains(row, "built-in") {
 		t.Fatalf("the rule from --rules-dir must replace the built-in one:\n%s", out)
+	}
+	if !strings.Contains(out, "built-in") {
+		t.Fatalf("the other built-in rules must stay in effect:\n%s", out)
 	}
 }
 
