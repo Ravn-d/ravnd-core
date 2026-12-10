@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -23,29 +24,39 @@ var version = "dev"
 
 func main() {
 	logger := log.New(os.Stderr, "ravnd-agent: ", log.LstdFlags)
-	if err := run(logger); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, logger, os.Args[1:], os.Stdout)
+	stop()
+	if err != nil {
 		logger.Printf("%v", err)
 		os.Exit(1)
 	}
 }
 
-func run(logger *log.Logger) (err error) {
-	configPath := flag.String("config", "/etc/ravnd/agent.json", "path to the agent configuration file")
-	showVersion := flag.Bool("version", false, "print the version and exit")
-	flag.Parse()
-	if *showVersion {
-		if _, err := fmt.Fprintln(os.Stdout, "ravnd-agent", version); err != nil {
-			return fmt.Errorf("print version: %w", err)
-		}
+func run(ctx context.Context, logger *log.Logger, args []string, out io.Writer) error {
+	opts, err := parseOptions(args)
+	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}
-
-	cfg, err := agentconfig.Load(*configPath)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	switch {
+	case opts.showVersion:
+		return say(out, "ravnd-agent %s\n", version)
+	case opts.enroll:
+		return runEnroll(ctx, opts, out)
+	case opts.check:
+		return runCheck(ctx, opts, out)
+	}
+	return runAgent(ctx, logger, opts.configPath)
+}
+
+func runAgent(ctx context.Context, logger *log.Logger, configPath string) (err error) {
+	cfg, err := agentconfig.Load(configPath)
+	if err != nil {
+		return err
+	}
 
 	sources, err := openSources(ctx, cfg)
 	defer func() { err = errors.Join(err, closeSources(sources)) }()
