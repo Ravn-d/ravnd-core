@@ -35,6 +35,7 @@ func (t *Tools) RegisterAll(handler *Handler) {
 	handler.RegisterTool(t.scanPIITool(), wrap("scan_pii", t.scanPII))
 	handler.RegisterTool(t.getTopSourcesTool(), wrap("get_top_sources", t.getTopSources))
 	handler.RegisterTool(t.getSeverityTrendTool(), wrap("get_severity_trend", t.getSeverityTrend))
+	handler.RegisterTool(t.getAlertsTool(), wrap("get_alerts", t.getAlerts))
 }
 
 var piiPatterns = map[string]*regexp.Regexp{

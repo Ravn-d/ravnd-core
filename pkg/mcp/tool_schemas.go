@@ -119,3 +119,26 @@ func (t *Tools) getSeverityTrendTool() Tool {
 		},
 	}
 }
+
+func (t *Tools) getAlertsTool() Tool {
+	return Tool{
+		Name:        "get_alerts",
+		Description: "List the alerts that detection rules raised, most severe and most recent first, each with the log lines that caused it.",
+		InputSchema: InputSchema{
+			Type: "object",
+			Properties: map[string]Property{
+				"status": {
+					Type:        "string",
+					Description: "Which alerts to return",
+					Default:     "open",
+					Enum:        []string{"open", "acknowledged", "all"},
+				},
+				"limit": {
+					Type:        "integer",
+					Description: "Number of alerts to return",
+					Default:     20,
+				},
+			},
+		},
+	}
+}

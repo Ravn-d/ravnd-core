@@ -82,6 +82,7 @@ func TestTools_RegisterAll(t *testing.T) {
 		"scan_pii",
 		"get_top_sources",
 		"get_severity_trend",
+		"get_alerts",
 	}
 
 	for _, name := range expectedTools {
@@ -93,8 +94,8 @@ func TestTools_RegisterAll(t *testing.T) {
 		}
 	}
 
-	if len(handler.tools) != 6 {
-		t.Errorf("expected 6 tools registered, got %d", len(handler.tools))
+	if len(handler.tools) != 7 {
+		t.Errorf("expected 7 tools registered, got %d", len(handler.tools))
 	}
 }
 
@@ -318,8 +319,8 @@ func TestTools_NilSecurityMiddleware(t *testing.T) {
 	handler := NewHandler(true)
 	tools.RegisterAll(handler)
 
-	if len(handler.tools) != 6 {
-		t.Errorf("expected 6 tools registered even without security middleware, got %d", len(handler.tools))
+	if len(handler.tools) != 7 {
+		t.Errorf("expected 7 tools registered even without security middleware, got %d", len(handler.tools))
 	}
 
 	// Tools should still work without middleware
