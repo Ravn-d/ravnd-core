@@ -468,6 +468,27 @@ var migrations = []Migration{
 			DROP TABLE IF EXISTS alerts;
 		`,
 	},
+	{
+		Version: 16,
+		Name:    "create_rule_hits_table",
+		Up: `
+			CREATE TABLE rule_hits (
+				rule_id TEXT NOT NULL,
+				event_id TEXT NOT NULL,
+				group_key TEXT NOT NULL,
+				at_micros INTEGER NOT NULL,
+				distinct_value TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (rule_id, event_id)
+			);
+
+			CREATE INDEX idx_rule_hits_window ON rule_hits(rule_id, group_key, at_micros);
+			CREATE INDEX idx_alert_events_event ON alert_events(event_id);
+		`,
+		Down: `
+			DROP INDEX IF EXISTS idx_alert_events_event;
+			DROP TABLE IF EXISTS rule_hits;
+		`,
+	},
 }
 
 // GetMigrations returns all available migrations
