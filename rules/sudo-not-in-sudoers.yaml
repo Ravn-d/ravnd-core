@@ -1,0 +1,25 @@
+id: sudo-not-in-sudoers
+version: 1
+title: sudo refused for a user who is not in sudoers
+description: >
+  A user ran sudo without being allowed to. On a server, an ordinary account
+  has no reason to try this, so each attempt is worth a look.
+severity: medium
+kind: match
+match:
+  class_uid: 3003
+  status_id: 2
+  process: sudo
+  message_contains: "NOT in sudoers"
+group_by: [host, user]
+tests:
+  fires:
+    - name: alice tries to open a root shell
+      collector: syslog
+      lines:
+        - "Dec  7 10:07:30 web01 sudo:    alice : user NOT in sudoers ; TTY=pts/1 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/bash"
+  silent:
+    - name: deploy runs an allowed command
+      collector: syslog
+      lines:
+        - "Dec  7 10:06:40 web01 sudo:   deploy : TTY=pts/0 ; PWD=/home/deploy ; USER=root ; COMMAND=/usr/bin/systemctl restart nginx"

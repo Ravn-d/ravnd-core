@@ -1,0 +1,114 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Ravn-d/ravnd-core/internal/closer"
+	"github.com/Ravn-d/ravnd-core/internal/detect"
+	"github.com/Ravn-d/ravnd-core/internal/textout"
+	"github.com/Ravn-d/ravnd-core/rules"
+)
+
+var rulesDir string
+
+var rulesCmd = &cobra.Command{
+	Use:   "rules",
+	Short: "List and check detection rules",
+	Long: `Detection rules are YAML files. ravnd has built-in rules. To add your
+own rules, or to replace a built-in rule, put rule files in a directory and
+give it with --rules-dir. A rule in that directory replaces the built-in rule
+that has the same id.`,
+}
+
+var rulesListCmd = &cobra.Command{
+	Use:   "list",
+	Short: "List the detection rules that are in effect",
+	RunE:  runRulesList,
+}
+
+var rulesValidateCmd = &cobra.Command{
+	Use:   "validate",
+	Short: "Check that every rule is well formed and has its tests",
+	Long: `Check the built-in rules and the rules in --rules-dir. Each rule must have
+at least one test that fires and one test that stays silent. The command
+prints every problem and fails if there is one.`,
+	RunE: runRulesValidate,
+}
+
+func init() {
+	rulesCmd.PersistentFlags().StringVar(&rulesDir, "rules-dir", "", "directory with your own rule files")
+	rulesCmd.AddCommand(rulesListCmd, rulesValidateCmd)
+	rootCmd.AddCommand(rulesCmd)
+}
+
+func loadRules() ([]detect.Rule, error) {
+	loaded, err := detect.Load(rules.Builtin, "built-in")
+	if err != nil {
+		return nil, fmt.Errorf("built-in rules: %w", err)
+	}
+	if rulesDir == "" {
+		return loaded, nil
+	}
+	info, err := os.Stat(rulesDir)
+	if err != nil {
+		return nil, fmt.Errorf("rules directory: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("rules directory %s is not a directory", rulesDir)
+	}
+	own, err := detect.Load(os.DirFS(rulesDir), rulesDir)
+	if err != nil {
+		return nil, fmt.Errorf("rules in %s:\n%w", rulesDir, err)
+	}
+	return detect.Merge(loaded, own), nil
+}
+
+func runRulesList(cmd *cobra.Command, _ []string) error {
+	loaded, err := loadRules()
+	if err != nil {
+		return err
+	}
+	if outputFormat != "table" {
+		rows := make([]map[string]interface{}, 0, len(loaded))
+		for _, r := range loaded {
+			rows = append(rows, map[string]interface{}{
+				"id": r.ID, "version": r.Version, "kind": string(r.Kind),
+				"severity": r.Severity, "title": r.Title, "source": r.Source,
+			})
+		}
+		return outputResults(cmd.OutOrStdout(), rows, "json")
+	}
+	tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+	if _, err := fmt.Fprintln(tw, "ID\tKIND\tSEVERITY\tSOURCE\tTITLE"); err != nil {
+		return fmt.Errorf("write table: %w", err)
+	}
+	for _, r := range loaded {
+		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.Kind, r.Severity, r.Source, r.Title); err != nil {
+			return fmt.Errorf("write table: %w", err)
+		}
+	}
+	if err := tw.Flush(); err != nil {
+		return fmt.Errorf("write table: %w", err)
+	}
+	return nil
+}
+
+func runRulesValidate(cmd *cobra.Command, _ []string) (err error) {
+	w := textout.New(cmd.OutOrStdout())
+	defer closer.JoinFunc(&err, w.Close, "output")
+
+	loaded, err := loadRules()
+	if err != nil {
+		return err
+	}
+	if len(loaded) == 1 {
+		w.Println("1 rule is valid.")
+		return nil
+	}
+	w.Printf("%d rules are valid.\n", len(loaded))
+	return nil
+}
