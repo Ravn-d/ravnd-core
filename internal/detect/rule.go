@@ -1,0 +1,139 @@
+package detect
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/Ravn-d/ravnd-core/internal/logparse"
+)
+
+type Kind string
+
+const (
+	KindMatch     Kind = "match"
+	KindThreshold Kind = "threshold"
+)
+
+type Rule struct {
+	ID          string     `yaml:"id"`
+	Version     int        `yaml:"version"`
+	Title       string     `yaml:"title"`
+	Description string     `yaml:"description"`
+	Severity    string     `yaml:"severity"`
+	Kind        Kind       `yaml:"kind"`
+	Match       Match      `yaml:"match"`
+	Not         Match      `yaml:"not"`
+	GroupBy     []string   `yaml:"group_by"`
+	Threshold   *Threshold `yaml:"threshold"`
+	Tests       Tests      `yaml:"tests"`
+	Source      string     `yaml:"-"`
+}
+
+type Match struct {
+	ClassUID        Ints               `yaml:"class_uid"`
+	StatusID        Ints               `yaml:"status_id"`
+	Process         Strings            `yaml:"process"`
+	User            Strings            `yaml:"user"`
+	Host            Strings            `yaml:"host"`
+	SourceIP        Strings            `yaml:"source_ip"`
+	MessageContains Strings            `yaml:"message_contains"`
+	Parsed          map[string]Strings `yaml:"parsed"`
+}
+
+func (m Match) IsEmpty() bool {
+	return len(m.ClassUID)+len(m.StatusID)+len(m.Process)+len(m.User)+len(m.Host)+
+		len(m.SourceIP)+len(m.MessageContains)+len(m.Parsed) == 0
+}
+
+type Threshold struct {
+	Count    int      `yaml:"count"`
+	Within   Duration `yaml:"within"`
+	Distinct string   `yaml:"distinct"`
+}
+
+type Tests struct {
+	Fires  []TestCase `yaml:"fires"`
+	Silent []TestCase `yaml:"silent"`
+}
+
+type TestCase struct {
+	Name      string   `yaml:"name"`
+	Collector string   `yaml:"collector"`
+	Lines     []string `yaml:"lines"`
+}
+
+type Ints []int
+
+func (v *Ints) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.SequenceNode {
+		var many []int
+		if err := node.Decode(&many); err != nil {
+			return fmt.Errorf("line %d: want a list of numbers: %w", node.Line, err)
+		}
+		*v = many
+		return nil
+	}
+	var one int
+	if err := node.Decode(&one); err != nil {
+		return fmt.Errorf("line %d: want a number or a list of numbers: %w", node.Line, err)
+	}
+	*v = Ints{one}
+	return nil
+}
+
+type Strings []string
+
+func (v *Strings) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.SequenceNode {
+		var many []string
+		if err := node.Decode(&many); err != nil {
+			return fmt.Errorf("line %d: want a list of texts: %w", node.Line, err)
+		}
+		*v = many
+		return nil
+	}
+	if node.Kind != yaml.ScalarNode {
+		return fmt.Errorf("line %d: want a text or a list of texts", node.Line)
+	}
+	*v = Strings{node.Value}
+	return nil
+}
+
+type Duration time.Duration
+
+func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.ScalarNode {
+		return fmt.Errorf("line %d: want a duration such as 5m or 1h", node.Line)
+	}
+	parsed, err := time.ParseDuration(node.Value)
+	if err != nil {
+		return fmt.Errorf("line %d: %q is not a duration such as 5m or 1h: %w", node.Line, node.Value, err)
+	}
+	*d = Duration(parsed)
+	return nil
+}
+
+func (d Duration) Std() time.Duration {
+	return time.Duration(d)
+}
+
+var ErrUnknownSeverity = errors.New("unknown severity")
+
+var severityIDs = map[string]int{
+	"info":     logparse.SeverityInformational,
+	"low":      logparse.SeverityLow,
+	"medium":   logparse.SeverityMedium,
+	"high":     logparse.SeverityHigh,
+	"critical": logparse.SeverityCritical,
+}
+
+func (r Rule) SeverityID() (int, error) {
+	id, ok := severityIDs[r.Severity]
+	if !ok {
+		return 0, fmt.Errorf("%w %q", ErrUnknownSeverity, r.Severity)
+	}
+	return id, nil
+}

@@ -4,6 +4,7 @@ go 1.26.12
 
 require (
 	github.com/spf13/cobra v1.9.1
+	go.yaml.in/yaml/v3 v3.0.6
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 	modernc.org/sqlite v1.29.0
