@@ -90,8 +90,8 @@ func readListenPort() int {
 
 func serverURL() (string, error) {
 	if enrollURL != "" {
-		if !strings.HasPrefix(enrollURL, "https://") && !strings.HasPrefix(enrollURL, "http://") {
-			return "", fmt.Errorf("--url %q must start with https:// or http://", enrollURL)
+		if !strings.HasPrefix(enrollURL, "https://") {
+			return "", fmt.Errorf("--url %q must start with https://", enrollURL)
 		}
 		return strings.TrimRight(enrollURL, "/"), nil
 	}

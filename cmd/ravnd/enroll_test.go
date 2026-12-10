@@ -108,6 +108,9 @@ func TestAgentEnrollOptions(t *testing.T) {
 	if _, err := runAgent(t, "enroll", "--url", "logs.example.lan"); err == nil || !strings.Contains(err.Error(), "must start with https://") {
 		t.Fatalf("an address without a scheme must be refused, got %v", err)
 	}
+	if _, err := runAgent(t, "enroll", "--url", "http://logs.example.lan:8080"); err == nil || !strings.Contains(err.Error(), "must start with https://") {
+		t.Fatalf("an address without TLS must be refused, got %v", err)
+	}
 	if _, err := runAgent(t, "enroll", "--url", "", "--uses", "0"); err == nil {
 		t.Fatal("0 uses must be refused")
 	}
