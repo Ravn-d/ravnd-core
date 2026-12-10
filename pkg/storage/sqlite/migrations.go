@@ -424,6 +424,50 @@ var migrations = []Migration{
 			ALTER TABLE log_events DROP COLUMN ingest_key;
 		`,
 	},
+	{
+		Version: 15,
+		Name:    "replace_alerts_tables_for_detection",
+		Up: `
+			DROP TABLE IF EXISTS alert_history;
+			DROP TABLE IF EXISTS alerts;
+
+			CREATE TABLE alerts (
+				id TEXT PRIMARY KEY,
+				dedup_key TEXT NOT NULL UNIQUE,
+				rule_id TEXT NOT NULL,
+				rule_version INTEGER NOT NULL,
+				title TEXT NOT NULL,
+				severity TEXT NOT NULL,
+				severity_id INTEGER NOT NULL,
+				group_key TEXT NOT NULL DEFAULT '',
+				host TEXT,
+				username TEXT,
+				source_ip TEXT,
+				process_name TEXT,
+				agent_id TEXT,
+				window_start DATETIME NOT NULL,
+				first_seen DATETIME NOT NULL,
+				last_seen DATETIME NOT NULL,
+				event_count INTEGER NOT NULL DEFAULT 0,
+				status TEXT NOT NULL DEFAULT 'open',
+				acknowledged_at DATETIME,
+				created_at DATETIME NOT NULL
+			);
+
+			CREATE INDEX idx_alerts_status_last_seen ON alerts(status, last_seen);
+			CREATE INDEX idx_alerts_rule_id ON alerts(rule_id);
+
+			CREATE TABLE alert_events (
+				alert_id TEXT NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+				event_id TEXT NOT NULL,
+				PRIMARY KEY (alert_id, event_id)
+			);
+		`,
+		Down: `
+			DROP TABLE IF EXISTS alert_events;
+			DROP TABLE IF EXISTS alerts;
+		`,
+	},
 }
 
 // GetMigrations returns all available migrations
