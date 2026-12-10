@@ -169,7 +169,7 @@ func runAgentList(cmd *cobra.Command, _ []string) (err error) {
 	if err != nil {
 		return err
 	}
-	if outputFormat != "table" {
+	if chosenFormat(cmd.OutOrStdout()) != "table" {
 		if agents == nil {
 			agents = []agentauth.Agent{}
 		}

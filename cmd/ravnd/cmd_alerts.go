@@ -70,7 +70,7 @@ func runAlertsList(cmd *cobra.Command, _ []string) (err error) {
 	if err != nil {
 		return err
 	}
-	if outputFormat != "table" {
+	if chosenFormat(cmd.OutOrStdout()) != "table" {
 		if alerts == nil {
 			alerts = []detect.Alert{}
 		}
@@ -113,7 +113,7 @@ func runAlertsShow(cmd *cobra.Command, args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	if outputFormat != "table" {
+	if chosenFormat(cmd.OutOrStdout()) != "table" {
 		return outputResults(cmd.OutOrStdout(), map[string]interface{}{"alert": alert, "events": events}, "json")
 	}
 	w := textout.New(cmd.OutOrStdout())

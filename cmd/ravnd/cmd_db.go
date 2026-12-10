@@ -178,7 +178,7 @@ func runStatus(cmd *cobra.Command, _ []string) (err error) {
 		"logs": logs,
 	}
 
-	return outputResults(cmd.OutOrStdout(), status, outputFormat)
+	return outputResults(cmd.OutOrStdout(), status, chosenFormat(cmd.OutOrStdout()))
 }
 
 var searchCmd = &cobra.Command{
@@ -221,7 +221,7 @@ func runSearch(cmd *cobra.Command, args []string) (err error) {
 		return fmt.Errorf("search failed: %w", err)
 	}
 
-	return outputResults(cmd.OutOrStdout(), results, outputFormat)
+	return outputResults(cmd.OutOrStdout(), results, chosenFormat(cmd.OutOrStdout()))
 }
 
 func tlsDir() string {

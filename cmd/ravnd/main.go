@@ -67,6 +67,21 @@ func openProvider(ctx context.Context, readOnly bool) (*sqlite.SQLiteProvider, e
 	return provider, nil
 }
 
+func chosenFormat(out io.Writer) string {
+	if outputFormat != "auto" {
+		return outputFormat
+	}
+	file, ok := out.(*os.File)
+	if !ok {
+		return "json"
+	}
+	info, err := file.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return "json"
+	}
+	return "table"
+}
+
 func outputResults(out io.Writer, data interface{}, format string) error {
 	switch format {
 	case "json":
@@ -177,7 +192,7 @@ func printNestedFields(w *textout.Writer, fields map[string]interface{}) {
 func init() {
 	rootCmd.PersistentFlags().StringVar(&dbPath, "db-path", defaultDBPath, "path to the SQLite database (default: /var/lib/ravnd/ravnd.db on an installed server, else ./data/ravnd.db)")
 	rootCmd.PersistentPreRunE = prepareDatabaseAccess
-	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "json", "output format (json|table)")
+	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "auto", "output format: table or json (default: table on a terminal, json when another program reads the output)")
 
 	rootCmd.AddCommand(initCmd)
 

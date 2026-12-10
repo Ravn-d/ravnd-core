@@ -95,7 +95,7 @@ func runRulesList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	if outputFormat != "table" {
+	if chosenFormat(cmd.OutOrStdout()) != "table" {
 		rows := make([]map[string]interface{}, 0, len(loaded))
 		for _, r := range loaded {
 			rows = append(rows, map[string]interface{}{
