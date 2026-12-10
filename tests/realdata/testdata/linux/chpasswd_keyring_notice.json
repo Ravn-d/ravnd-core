@@ -1,0 +1,12 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-10T18:50:40Z",
+  "line": "Dec 10 18:50:37 jetson01 chpasswd[28195]: gkr-pam: couldn't update the login keyring password: no old password was entered",
+  "expect": {
+    "host": "jetson01",
+    "class_uid": "0",
+    "process_name": "chpasswd"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-10T18:50:40Z",
+  "line": "Dec 10 18:50:37 jetson01 gpasswd[28211]: user labtemp removed by root from group sudo",
+  "expect": {
+    "host": "jetson01",
+    "class_uid": "3001",
+    "status_id": "1",
+    "process_name": "gpasswd",
+    "username": "root",
+    "parsed.action": "remove_from_group",
+    "parsed.target_user": "labtemp",
+    "parsed.group": "sudo"
+  }
+}

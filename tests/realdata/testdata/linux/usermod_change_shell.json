@@ -1,0 +1,16 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-10T18:50:40Z",
+  "line": "Dec 10 18:50:37 jetson01 usermod[28203]: change user 'labsvc' shell from '/usr/sbin/nologin' to '/bin/bash'",
+  "expect": {
+    "host": "jetson01",
+    "class_uid": "3001",
+    "status_id": "1",
+    "parsed.action": "change_shell",
+    "parsed.target_user": "labsvc",
+    "parsed.old_shell": "/usr/sbin/nologin",
+    "parsed.shell": "/bin/bash"
+  }
+}

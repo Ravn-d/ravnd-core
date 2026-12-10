@@ -22,6 +22,7 @@ const (
 	ClassUnknown          = 0
 	ClassProcessActivity  = 1007
 	ClassDetectionFinding = 2004
+	ClassAccountChange    = 3001
 	ClassAuthentication   = 3002
 	ClassAuthorizeSession = 3003
 	ClassNetworkActivity  = 4001

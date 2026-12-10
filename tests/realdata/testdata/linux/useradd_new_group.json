@@ -1,0 +1,14 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-10T18:50:40Z",
+  "line": "Dec 10 18:50:36 jetson01 useradd[28183]: new group: name=labtemp, GID=1003",
+  "expect": {
+    "host": "jetson01",
+    "class_uid": "3001",
+    "status_id": "1",
+    "parsed.action": "create_group",
+    "parsed.group": "labtemp"
+  }
+}

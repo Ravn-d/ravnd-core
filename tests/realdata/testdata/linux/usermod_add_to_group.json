@@ -1,0 +1,16 @@
+{
+  "collector": "syslog",
+  "path": "/var/log/auth.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-10T18:50:40Z",
+  "line": "Dec 10 18:50:36 jetson01 usermod[28189]: add 'labtemp' to group 'sudo'",
+  "expect": {
+    "host": "jetson01",
+    "class_uid": "3001",
+    "status_id": "1",
+    "process_name": "usermod",
+    "parsed.action": "add_to_group",
+    "parsed.target_user": "labtemp",
+    "parsed.group": "sudo"
+  }
+}

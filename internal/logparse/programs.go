@@ -26,10 +26,15 @@ var pamServicesWithOwnAttemptLine = map[string]bool{
 }
 
 var programParsers = map[string][]programParser{
-	"sshd":   {parseSSHDFailed, parseSSHDAccepted, parseSSHDInvalid},
-	"sudo":   {parseSudo},
-	"su":     {parseSuShadow, parseSu},
-	"kernel": {parseUFW},
+	"sshd":     {parseSSHDFailed, parseSSHDAccepted, parseSSHDInvalid},
+	"sudo":     {parseSudo},
+	"su":       {parseSuShadow, parseSu},
+	"kernel":   {parseUFW},
+	"useradd":  {parseUseradd},
+	"usermod":  {parseUsermod},
+	"userdel":  {parseUserdel},
+	"gpasswd":  {parseGpasswd},
+	"chpasswd": {parsePasswordChanged},
 }
 
 func classifyProgram(ev *Event, program, msg string) {
