@@ -53,9 +53,10 @@ hosts that send their logs to it. The server can also be a host.
 curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh
 ```
 
-This installs `ravnd`, makes it a service that starts at every boot, and starts it. It asks
-for `sudo`. At the end it prints the server address, the certificate fingerprint and one
-line that adds your first host.
+This installs `ravnd`, makes it a service that starts at every boot, and starts it. It first
+shows the settings it found (the port, the address that hosts will use, and so on) and waits:
+press Enter to accept them, or `c` to change them. It asks for `sudo`. At the end it prints
+the server address, the certificate fingerprint and one line that adds your first host.
 
 **2. Get the line for a host.** The installer printed one. For every other host, or when
 that code has expired, run this on the server:
@@ -86,8 +87,10 @@ sudo ravnd alerts list     # what the detection rules found
 
 Things to know:
 
-- The line uses the host name of the server. If your hosts cannot find the server by that
-  name, give the address yourself: `sudo ravnd agent enroll --url https://192.0.2.10:8080`.
+- The line uses the address you chose in the installer, by default the host name of the
+  server. If your hosts cannot find the server by that name, change it in the installer, or
+  give it for one code: `sudo ravnd agent enroll --url https://192.0.2.10:8080`.
+- If port 8080 is in use, the installer takes the next free port and tells you.
 - For several hosts with one code: `sudo ravnd agent enroll --uses 10 --expires 1h`.
 - A host name that is already enrolled is refused. To set a host up again, use
   `sudo ravnd agent enroll --replace`.
@@ -112,13 +115,15 @@ sh install.sh
 
 | Option or variable | Meaning |
 |---|---|
+| `--yes` | Do not ask. Use the settings that were found or given. This is also what happens when there is no terminal. |
+| `--address NAME` | The name or IP address that hosts use to reach the server. |
 | `--no-service` | Install the server program only. Do not create a service. |
 | `--no-enroll` | Do not make a join code for a first host at the end. |
 | `agent` | Install the agent only. It does not start until it is connected. |
 | `agent --agent-id NAME ...` | Use NAME for this host instead of its host name. |
 | `RAVND_VERSION=0.1.0` | Install one specific version. |
 | `RAVND_INSTALL_DIR=DIR` | Install the program somewhere else. |
-| `RAVND_PORT=8443` | The port of the server service (default 8080). |
+| `RAVND_PORT=8443` | The port of the server service (default 8080, or the next free port). |
 
 You can also download the files yourself from the
 [releases page](https://github.com/Ravn-d/ravnd-core/releases) and check them with
