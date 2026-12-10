@@ -111,11 +111,19 @@ func (c Config) authSource() Source {
 		candidates = authLogCandidates
 	}
 	for _, path := range candidates {
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && readable(path) {
 			return Source{Kind: KindFile, Path: path, Collector: "syslog"}
 		}
 	}
 	return Source{Kind: KindJournald, Collector: "journald"}
+}
+
+func readable(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	return file.Close() == nil
 }
 
 func (c Config) WithAuthLogCandidates(paths []string) Config {

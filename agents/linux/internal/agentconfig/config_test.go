@@ -67,6 +67,24 @@ func TestJournaldIsUsedWithoutAuthLog(t *testing.T) {
 	}
 }
 
+func TestJournaldIsUsedWhenTheAuthLogCannotBeRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read every file")
+	}
+	locked := filepath.Join(t.TempDir(), "secure")
+	if err := os.WriteFile(locked, []byte("line\n"), 0o000); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	cfg, err := agentconfig.Load(writeConfig(t, `{"server_url":"http://x:1"}`))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	sources := cfg.WithAuthLogCandidates([]string{locked}).ResolvedSources()
+	if len(sources) != 1 || sources[0].Kind != agentconfig.KindJournald {
+		t.Fatalf("sources %+v, want journald because the log file is closed to this user", sources)
+	}
+}
+
 const sampleFingerprint = "sha256:a61f6bc361b1379484ae2252aac314a34af040717d6f17f4301fad4452ea2d2c"
 
 func TestFingerprintRequiresHTTPS(t *testing.T) {
