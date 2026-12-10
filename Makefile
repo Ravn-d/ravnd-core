@@ -24,6 +24,7 @@ fmt:
 	if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 
 lint:
+	@sh -n install.sh
 	@set -e; for m in $(GO_MODULES); do \
 		echo "lint $$m"; \
 		(cd $$m && go vet ./... && golangci-lint run --config $(CURDIR)/.golangci.yml ./...); \
