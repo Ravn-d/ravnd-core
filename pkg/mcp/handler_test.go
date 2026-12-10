@@ -167,3 +167,23 @@ func TestHandler_UnknownMethod(t *testing.T) {
 		t.Errorf("expected error code %d, got %d", ErrorMethodNotFound, resp.Error.Code)
 	}
 }
+
+func TestHandler_InitializeReportsBuildVersion(t *testing.T) {
+	for _, tc := range []struct{ set, want string }{{"", "dev"}, {"1.2.3", "1.2.3"}} {
+		handler := NewHandler(true)
+		if tc.set != "" {
+			handler.SetVersion(tc.set)
+		}
+		resp := handler.Handle(context.Background(), &Request{JSONRPC: "2.0", Method: "initialize", ID: float64(1)})
+		if resp.Error != nil {
+			t.Fatalf("expected no error, got %v", resp.Error)
+		}
+		var result InitializeResult
+		if err := json.Unmarshal(marshalJSON(t, resp.Result), &result); err != nil {
+			t.Fatalf("failed to unmarshal result: %v", err)
+		}
+		if result.ServerInfo.Version != tc.want {
+			t.Errorf("version set to %q: want server version %q, got %q", tc.set, tc.want, result.ServerInfo.Version)
+		}
+	}
+}

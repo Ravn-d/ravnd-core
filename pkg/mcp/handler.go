@@ -8,7 +8,6 @@ import (
 const (
 	ProtocolVersion = "2024-11-05"
 	ServerName      = "Ravn-d"
-	ServerVersion   = "0.1.0"
 )
 
 type ToolFunc func(ctx context.Context, args map[string]interface{}) ToolsCallResult
@@ -17,6 +16,11 @@ type Handler struct {
 	tools    map[string]Tool
 	handlers map[string]ToolFunc
 	readOnly bool
+	version  string
+}
+
+func (h *Handler) SetVersion(version string) {
+	h.version = version
 }
 
 func NewHandler(readOnly bool) *Handler {
@@ -24,6 +28,7 @@ func NewHandler(readOnly bool) *Handler {
 		tools:    make(map[string]Tool),
 		handlers: make(map[string]ToolFunc),
 		readOnly: readOnly,
+		version:  "dev",
 	}
 }
 
@@ -61,7 +66,7 @@ func (h *Handler) handleInitialize(req *Request) *Response {
 		},
 		ServerInfo: ServerInfo{
 			Name:    ServerName,
-			Version: ServerVersion,
+			Version: h.version,
 		},
 	}
 
