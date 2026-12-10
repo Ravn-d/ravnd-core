@@ -1,0 +1,29 @@
+id: su-failed
+version: 1
+title: Failed su to another account
+description: >
+  A user tried to switch to another account with su and gave a wrong
+  password. One failure is often a typing mistake, so the severity is low. It
+  is worth a look when the target is an administrator account.
+severity: low
+kind: match
+match:
+  class_uid: 3002
+  status_id: 2
+  process: su
+  message_contains: "FAILED su"
+group_by: [host, user]
+tests:
+  fires:
+    - name: susie fails to become labadmin
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:04 jetson01 su[23058]: pam_unix(su:auth): authentication failure; logname=operator uid=1001 euid=0 tty=/dev/pts/1 ruser=susie rhost=  user=labadmin"
+        - "Dec 10 06:06:07 jetson01 su[23058]: FAILED su for labadmin by susie"
+        - "Dec 10 06:06:07 jetson01 su[23058]: - /dev/pts/1 susie:labadmin"
+  silent:
+    - name: root switches to labadmin
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:07 jetson01 su[23059]: Successful su for labadmin by root"
+        - "Dec 10 06:06:07 jetson01 su[23059]: + /dev/pts/0 root:labadmin"
