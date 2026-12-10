@@ -1,37 +1,37 @@
-package auth_test
+package password_test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/Ravn-d/ravnd-core/internal/auth"
+	"github.com/Ravn-d/ravnd-core/internal/password"
 )
 
-func TestHashPasswordRoundTrip(t *testing.T) {
-	hash, err := auth.HashPassword("Correct-Horse-9")
+func TestHashRoundTrip(t *testing.T) {
+	hash, err := password.Hash("Correct-Horse-9")
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
 	}
 	if !strings.HasPrefix(hash, "$argon2id$") {
 		t.Fatalf("want an argon2id encoded hash, got %q", hash)
 	}
-	if !auth.ValidatePassword("Correct-Horse-9", hash) {
+	if !password.Verify("Correct-Horse-9", hash) {
 		t.Fatal("the original password does not validate against its hash")
 	}
-	if auth.ValidatePassword("correct-horse-9", hash) {
+	if password.Verify("correct-horse-9", hash) {
 		t.Fatal("a different password validated against the hash")
 	}
-	if auth.ValidatePassword("Correct-Horse-9", "not-a-hash") {
+	if password.Verify("Correct-Horse-9", "not-a-hash") {
 		t.Fatal("a malformed hash validated")
 	}
 }
 
-func TestHashPasswordUsesFreshSalt(t *testing.T) {
-	first, err := auth.HashPassword("same-input")
+func TestHashUsesFreshSalt(t *testing.T) {
+	first, err := password.Hash("same-input")
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
 	}
-	second, err := auth.HashPassword("same-input")
+	second, err := password.Hash("same-input")
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
 	}
@@ -40,12 +40,12 @@ func TestHashPasswordUsesFreshSalt(t *testing.T) {
 	}
 }
 
-func TestValidatePasswordComplexity(t *testing.T) {
-	if err := auth.ValidatePasswordComplexity("Str0ng!pass"); err != nil {
+func TestValidateComplexity(t *testing.T) {
+	if err := password.ValidateComplexity("Str0ng!pass"); err != nil {
 		t.Errorf("strong password rejected: %v", err)
 	}
 	for _, weak := range []string{"short1!", "alllowercase1!", "NoDigits!!", "NoSpecial123"} {
-		if err := auth.ValidatePasswordComplexity(weak); err == nil {
+		if err := password.ValidateComplexity(weak); err == nil {
 			t.Errorf("weak password %q accepted", weak)
 		}
 	}

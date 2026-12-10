@@ -1,4 +1,4 @@
-package auth
+package password
 
 import (
 	"crypto/rand"
@@ -11,7 +11,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-type PasswordConfig struct {
+type Config struct {
 	Time       uint32
 	Memory     uint32
 	Threads    uint8
@@ -19,8 +19,8 @@ type PasswordConfig struct {
 	SaltLength uint32
 }
 
-func DefaultPasswordConfig() *PasswordConfig {
-	return &PasswordConfig{
+func DefaultConfig() *Config {
+	return &Config{
 		Time:       1,
 		Memory:     64 * 1024,
 		Threads:    4,
@@ -29,8 +29,8 @@ func DefaultPasswordConfig() *PasswordConfig {
 	}
 }
 
-func HashPassword(password string) (string, error) {
-	config := DefaultPasswordConfig()
+func Hash(password string) (string, error) {
+	config := DefaultConfig()
 
 	salt := make([]byte, config.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
@@ -61,7 +61,7 @@ func HashPassword(password string) (string, error) {
 	return encodedHash, nil
 }
 
-func ValidatePassword(password, encodedHash string) bool {
+func Verify(password, encodedHash string) bool {
 	p, salt, hash, err := decodeHash(encodedHash)
 	if err != nil {
 		return false
@@ -79,13 +79,13 @@ func ValidatePassword(password, encodedHash string) bool {
 	return subtle.ConstantTimeCompare(hash, otherHash) == 1
 }
 
-func decodeHash(encodedHash string) (*PasswordConfig, []byte, []byte, error) {
+func decodeHash(encodedHash string) (*Config, []byte, []byte, error) {
 	vals := strings.Split(encodedHash, "$")
 	if len(vals) != 6 {
 		return nil, nil, nil, fmt.Errorf("invalid hash format")
 	}
 
-	var p PasswordConfig
+	var p Config
 	_, err := fmt.Sscanf(vals[3], "m=%d,t=%d,p=%d",
 		&p.Memory, &p.Time, &p.Threads)
 	if err != nil {
@@ -107,7 +107,7 @@ func decodeHash(encodedHash string) (*PasswordConfig, []byte, []byte, error) {
 	return &p, salt, hash, nil
 }
 
-func ValidatePasswordComplexity(password string) error {
+func ValidateComplexity(password string) error {
 	if len(password) < 8 {
 		return fmt.Errorf("password must be at least 8 characters long")
 	}

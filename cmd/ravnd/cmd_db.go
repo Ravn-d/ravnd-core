@@ -14,9 +14,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Ravn-d/ravnd-core/internal/auth"
 	"github.com/Ravn-d/ravnd-core/internal/closer"
 	"github.com/Ravn-d/ravnd-core/internal/config"
+	"github.com/Ravn-d/ravnd-core/internal/password"
 	"github.com/Ravn-d/ravnd-core/internal/textout"
 	"github.com/Ravn-d/ravnd-core/internal/tlscert"
 	"github.com/Ravn-d/ravnd-core/pkg/storage/sqlite"
@@ -159,9 +159,9 @@ func bootstrapAdminUser(ctx context.Context, w *textout.Writer, provider *sqlite
 		w.Printf("Warning: could not generate password: %v\n", err)
 		return
 	}
-	password := hex.EncodeToString(bytes)
+	initialPassword := hex.EncodeToString(bytes)
 
-	hash, err := auth.HashPassword(password)
+	hash, err := password.Hash(initialPassword)
 	if err != nil {
 		w.Printf("Warning: could not create admin user: %v\n", err)
 		return
@@ -180,7 +180,7 @@ func bootstrapAdminUser(ctx context.Context, w *textout.Writer, provider *sqlite
 	w.Println("  FIRST RUN - Admin Account Created")
 	w.Println("========================================")
 	w.Printf("  Username: admin\n")
-	w.Printf("  Password: %s\n", password)
+	w.Printf("  Password: %s\n", initialPassword)
 	w.Println("========================================")
 	w.Println("  Save this password! It won't be shown again.")
 	w.Println("========================================")
