@@ -24,14 +24,15 @@ func NewDetector(rules []Rule) *Detector {
 
 func (d *Detector) Detect(ctx context.Context, tx *sql.Tx, events []ingest.StoredEvent) error {
 	for _, rule := range d.rules {
-		if rule.Kind != KindMatch {
-			continue
+		handle := d.record
+		if rule.Kind == KindThreshold {
+			handle = d.recordHit
 		}
 		for _, stored := range events {
 			if !rule.Matches(stored.Event) {
 				continue
 			}
-			if err := d.record(ctx, tx, rule, stored); err != nil {
+			if err := handle(ctx, tx, rule, stored); err != nil {
 				return fmt.Errorf("rule %s: %w", rule.ID, err)
 			}
 		}
