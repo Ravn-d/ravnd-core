@@ -39,41 +39,97 @@ your machines.
 
 ## Requirements
 
-- The agent runs on Linux (tested on Ubuntu 18.04 on ARM64).
+- The agent runs on Linux (tested on Ubuntu 18.04 on ARM64 and on Fedora on x86-64).
 - The server runs on Linux and macOS, and builds for Windows. It is tested on Linux.
 
-## Install
+## Quick start
 
-On the machine that will run the server:
+Three commands. You need a Linux machine with systemd for the server, and one or more Linux
+hosts that send their logs to it. The server can also be a host.
+
+**1. Install the server.**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh
 ```
 
-On each Linux host that will send logs:
+This installs `ravnd`, makes it a service that starts at every boot, and starts it. It asks
+for `sudo`. At the end it prints the server address, the certificate fingerprint and one
+line that adds your first host.
+
+**2. Get the line for a host.** The installer printed one. For every other host, or when
+that code has expired, run this on the server:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh -s agent
+sudo ravnd agent enroll
 ```
+
+It prints a line like this one:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sudo sh -s agent --server https://server01:8080 --join ABCD-EFGH --fingerprint sha256:...
+```
+
+The join code works one time and for 15 minutes. It is not the agent's token: the agent
+gets its token from the server when it uses the code.
+
+**3. Run that line on the host.** It installs the agent, connects it to the server, starts
+it as a service and waits until the server has received a log line from it. If something is
+wrong, for example the host cannot reach the server, it says what.
+
+Then look at the result on the server:
+
+```bash
+sudo ravnd agent list      # the hosts and when each one last reported
+sudo ravnd alerts list     # what the detection rules found
+```
+
+Things to know:
+
+- The line uses the host name of the server. If your hosts cannot find the server by that
+  name, give the address yourself: `sudo ravnd agent enroll --url https://192.0.2.10:8080`.
+- For several hosts with one code: `sudo ravnd agent enroll --uses 10 --expires 1h`.
+- A host name that is already enrolled is refused. To set a host up again, use
+  `sudo ravnd agent enroll --replace`.
+- An installed server keeps its database in `/var/lib/ravnd`, owned by the `ravnd` user.
+  Run `ravnd` commands with `sudo` there.
+- Open the server port (8080) only to the networks your hosts are on.
+
+### About the install script
 
 The script finds the latest release, downloads the program for your system (Linux or macOS,
 x86-64 or ARM64) and checks its SHA-256 checksum. If the checksum is wrong, it installs
-nothing. It puts the program in `/usr/local/bin` and asks for `sudo` only for that. With
-`agent`, it also creates the `ravnd-agent` user and installs the systemd service, but it does
-not start the service: the agent needs a token first (see [Add an agent](#add-an-agent)).
+nothing. It puts the program in `/usr/local/bin`. On macOS, and on Linux without systemd,
+it installs the program only; see [Run the server by hand](#run-the-server-by-hand).
 
 If you prefer to read a script before you run it:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh
 less install.sh
-sh install.sh            # or: sh install.sh agent
+sh install.sh
 ```
 
-Set `RAVND_VERSION=0.1.0` to install one specific version, and `RAVND_INSTALL_DIR` to
-install somewhere else. You can also download the files yourself from the
+| Option or variable | Meaning |
+|---|---|
+| `--no-service` | Install the server program only. Do not create a service. |
+| `--no-enroll` | Do not make a join code for a first host at the end. |
+| `agent` | Install the agent only. It does not start until it is connected. |
+| `agent --agent-id NAME ...` | Use NAME for this host instead of its host name. |
+| `RAVND_VERSION=0.1.0` | Install one specific version. |
+| `RAVND_INSTALL_DIR=DIR` | Install the program somewhere else. |
+| `RAVND_PORT=8443` | The port of the server service (default 8080). |
+
+You can also download the files yourself from the
 [releases page](https://github.com/Ravn-d/ravnd-core/releases) and check them with
 `sha256sum -c SHA256SUMS`.
+
+### Uninstall
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh -s uninstall            # programs and services
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh -s uninstall --purge    # also data, config and service users
+```
 
 ## Build from source
 
@@ -94,7 +150,10 @@ cd agents/linux
 GOOS=linux GOARCH=arm64 go build -o ../../bin/ravnd-agent-arm64 ./cmd
 ```
 
-## Run the server
+## Run the server by hand
+
+The install script does this for you on Linux with systemd. Use these steps on macOS, on a
+system without systemd, or with a build from source.
 
 ```bash
 ravnd init                 # create the database in ./data/ravnd.db
@@ -112,7 +171,7 @@ Useful options:
 
 | Option | Meaning |
 |---|---|
-| `--db-path PATH` | Where the database lives (default `./data/ravnd.db`). The TLS certificate is kept in `tls/` next to it. Use the same value for every command. |
+| `--db-path PATH` | Where the database lives (default `/var/lib/ravnd/ravnd.db` on an installed server, otherwise `./data/ravnd.db`). The TLS certificate is kept in `tls/` next to it. Use the same value for every command. |
 | `--port N` | HTTPS port (default `8080`). |
 | `--tls-dir DIR` | Keep the certificate somewhere else. |
 | `--no-tls` | Plain HTTP. Agents then send their tokens unencrypted; use this only for local testing. |
@@ -120,6 +179,12 @@ Useful options:
 Stop the server with Ctrl+C. Open the port only to the networks your agents are on.
 
 ## Add an agent
+
+The quick way is `sudo ravnd agent enroll` on the server, which prints one line to run on
+the host (see [Quick start](#quick-start)). To check a host at any time, run
+`sudo ravnd-agent -check` on it: it asks the server how many lines it has from this host.
+
+### Add an agent by hand
 
 **1. On the server, create a token for the agent.** The agent ID is usually the host name.
 The token is printed once; copy it.
@@ -153,7 +218,7 @@ sudo ravnd-agent -config /etc/ravnd/agent.json
 ```
 
 With no `sources` in the config, the agent picks one source on its own: `/var/log/auth.log`,
-then `/var/log/secure`, then the systemd journal. It starts at the end of the log, so it
+then `/var/log/secure`, then the systemd journal. It takes the first one that it can read. It starts at the end of the log, so it
 sends new lines, not old history.
 
 **4. Check that events arrive.**
@@ -166,7 +231,8 @@ ravnd search '{host="web01"}'
 ### Run the agent as a service
 
 To start the agent at boot, run it as a systemd service with its own user. `install.sh agent`
-does these steps for you, except for the config file and the last two commands. The unit file
+does these steps for you; without a join code it leaves out the config file and the last two
+commands. The unit file
 is `agents/linux/ravnd-agent.service`. It works with systemd 237 and later.
 
 ```bash
