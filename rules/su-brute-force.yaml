@@ -1,0 +1,44 @@
+id: su-brute-force
+version: 1
+title: Repeated failed su by one user
+description: >
+  One user gave a wrong password to su at least 3 times in 5 minutes on one
+  host. This is how someone who already has a shell tries to get into another
+  account.
+severity: medium
+kind: threshold
+match:
+  class_uid: 3002
+  status_id: 2
+  process: su
+  message_contains: "FAILED su"
+group_by: [host, user]
+threshold:
+  count: 3
+  within: 5m
+tests:
+  fires:
+    - name: labadmin fails three times to become susie
+      collector: syslog
+      lines:
+        - "Dec 10 18:24:56 jetson01 su[27557]: pam_unix(su:auth): authentication failure; logname=operator uid=1002 euid=0 tty=/dev/pts/1 ruser=labadmin rhost=  user=susie"
+        - "Dec 10 18:24:58 jetson01 su[27557]: FAILED su for susie by labadmin"
+        - "Dec 10 18:24:58 jetson01 su[27557]: - /dev/pts/1 labadmin:susie"
+        - "Dec 10 18:25:00 jetson01 su[27565]: pam_unix(su:auth): authentication failure; logname=operator uid=1002 euid=0 tty=/dev/pts/1 ruser=labadmin rhost=  user=susie"
+        - "Dec 10 18:25:02 jetson01 su[27565]: FAILED su for susie by labadmin"
+        - "Dec 10 18:25:02 jetson01 su[27565]: - /dev/pts/1 labadmin:susie"
+        - "Dec 10 18:25:04 jetson01 su[27573]: pam_unix(su:auth): authentication failure; logname=operator uid=1002 euid=0 tty=/dev/pts/1 ruser=labadmin rhost=  user=susie"
+        - "Dec 10 18:25:06 jetson01 su[27573]: FAILED su for susie by labadmin"
+        - "Dec 10 18:25:06 jetson01 su[27573]: - /dev/pts/1 labadmin:susie"
+  silent:
+    - name: one wrong password
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:04 jetson01 su[23058]: pam_unix(su:auth): authentication failure; logname=operator uid=1001 euid=0 tty=/dev/pts/1 ruser=susie rhost=  user=labadmin"
+        - "Dec 10 06:06:07 jetson01 su[23058]: FAILED su for labadmin by susie"
+        - "Dec 10 06:06:07 jetson01 su[23058]: - /dev/pts/1 susie:labadmin"
+    - name: root switches to labadmin
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:07 jetson01 su[23059]: Successful su for labadmin by root"
+        - "Dec 10 06:06:07 jetson01 su[23059]: + /dev/pts/0 root:labadmin"

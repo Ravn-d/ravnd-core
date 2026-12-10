@@ -200,8 +200,10 @@ does not change an alert.
 |---|---|---|
 | `ssh-brute-force` | high | one address fails 5 SSH passwords on one host in 10 minutes |
 | `ssh-password-spraying` | medium | one address fails SSH passwords for 3 different user names in 10 minutes |
+| `ssh-invalid-user-scan` | medium | one address tries 4 different user names that do not exist in 10 minutes |
 | `sudo-not-in-sudoers` | medium | a user who is not in sudoers runs sudo |
 | `sudo-password-failures` | medium | sudo gives up after repeated wrong passwords |
+| `su-brute-force` | medium | one user gives 3 wrong passwords to `su` in 5 minutes |
 | `su-failed` | low | a user gives a wrong password to `su` |
 
 ```bash
@@ -301,7 +303,7 @@ license checks, no account sign-in.
 
 ## Limitations
 
-- Detection has five rules for SSH, sudo and su. There are no rules yet for account changes,
+- Detection has seven rules for SSH, sudo and su. There are no rules yet for account changes,
   and alerts are not sent anywhere: you read them with `ravnd alerts` or through MCP.
 - Many session bookkeeping lines (`session opened`, `New session`) are stored but not yet
   classified.

@@ -1,0 +1,53 @@
+id: ssh-invalid-user-scan
+version: 1
+title: SSH logins for several user names that do not exist, from one address
+description: >
+  One address tried at least 4 different user names that do not exist on the
+  host in 10 minutes. A person who mistypes a name tries one or two. A scanner
+  goes through a list of common names such as admin, test and postgres.
+severity: medium
+kind: threshold
+match:
+  class_uid: 3002
+  status_id: 2
+  process: sshd
+  message_contains: "Invalid user"
+group_by: [source_ip]
+threshold:
+  count: 4
+  within: 10m
+  distinct: user
+tests:
+  fires:
+    - name: Hydra goes through six common names
+      collector: syslog
+      lines:
+        - "Dec 10 18:25:22 jetson01 sshd[27587]: Invalid user admin from 203.0.113.72 port 47294"
+        - "Dec 10 18:25:23 jetson01 sshd[27589]: Invalid user admin from 203.0.113.72 port 47306"
+        - "Dec 10 18:25:24 jetson01 sshd[27589]: Failed password for invalid user admin from 203.0.113.72 port 47306 ssh2"
+        - "Dec 10 18:25:24 jetson01 sshd[27591]: Invalid user test from 203.0.113.72 port 47322"
+        - "Dec 10 18:25:26 jetson01 sshd[27591]: Failed password for invalid user test from 203.0.113.72 port 47322 ssh2"
+        - "Dec 10 18:25:26 jetson01 sshd[27593]: Invalid user guest from 203.0.113.72 port 56598"
+        - "Dec 10 18:25:28 jetson01 sshd[27593]: Failed password for invalid user guest from 203.0.113.72 port 56598 ssh2"
+        - "Dec 10 18:25:28 jetson01 sshd[27595]: Invalid user ubuntu from 203.0.113.72 port 56600"
+        - "Dec 10 18:25:31 jetson01 sshd[27595]: Failed password for invalid user ubuntu from 203.0.113.72 port 56600 ssh2"
+        - "Dec 10 18:25:31 jetson01 sshd[27597]: Invalid user postgres from 203.0.113.72 port 56608"
+        - "Dec 10 18:25:33 jetson01 sshd[27597]: Failed password for invalid user postgres from 203.0.113.72 port 56608 ssh2"
+        - "Dec 10 18:25:34 jetson01 sshd[27599]: Invalid user ftpuser from 203.0.113.72 port 56618"
+        - "Dec 10 18:25:35 jetson01 sshd[27599]: Failed password for invalid user ftpuser from 203.0.113.72 port 56618 ssh2"
+  silent:
+    - name: one unknown name on two connections
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:25 jetson01 sshd[23081]: Invalid user oracle from 203.0.113.72 port 49184"
+        - "Dec 10 06:06:25 jetson01 sshd[23081]: Disconnected from invalid user oracle 203.0.113.72 port 49184 [preauth]"
+        - "Dec 10 06:06:26 jetson01 sshd[23083]: Invalid user oracle from 203.0.113.72 port 51338"
+        - "Dec 10 06:06:28 jetson01 sshd[23083]: Failed password for invalid user oracle from 203.0.113.72 port 51338 ssh2"
+    - name: wrong passwords for an account that exists
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:19 jetson01 sshd[23078]: Failed password for susie from 203.0.113.72 port 49170 ssh2"
+        - "Dec 10 06:06:19 jetson01 sshd[23077]: Failed password for susie from 203.0.113.72 port 49172 ssh2"
+        - "Dec 10 06:06:21 jetson01 sshd[23077]: Failed password for susie from 203.0.113.72 port 49172 ssh2"
+        - "Dec 10 06:06:21 jetson01 sshd[23078]: Failed password for susie from 203.0.113.72 port 49170 ssh2"
+        - "Dec 10 06:06:23 jetson01 sshd[23078]: Failed password for susie from 203.0.113.72 port 49170 ssh2"
