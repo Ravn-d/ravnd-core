@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/source"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/source"
 )
 
 type fakeJournal struct {

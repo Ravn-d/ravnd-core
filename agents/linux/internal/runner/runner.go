@@ -7,7 +7,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/source"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/source"
 )
 
 const maxBackoff = 30 * time.Second

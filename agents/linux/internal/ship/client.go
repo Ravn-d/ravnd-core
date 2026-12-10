@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/source"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/source"
 	"github.com/Ravn-d/ravnd-core/internal/closer"
 )
 

@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/ship"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/ship"
 	"github.com/Ravn-d/ravnd-core/internal/tlscert"
 )
 

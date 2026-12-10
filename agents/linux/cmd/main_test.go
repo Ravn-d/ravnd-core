@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/agentconfig"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/agentconfig"
 )
 
 func TestOpenSourcesOpensConfiguredFiles(t *testing.T) {

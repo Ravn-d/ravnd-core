@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/runner"
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/source"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/runner"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/source"
 )
 
 var errServerDown = errors.New("server down")

@@ -12,10 +12,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/agentconfig"
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/runner"
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/ship"
-	"github.com/Ravn-d/ravnd-core/agents/linux/src/source"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/agentconfig"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/runner"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/ship"
+	"github.com/Ravn-d/ravnd-core/agents/linux/internal/source"
 	"github.com/Ravn-d/ravnd-core/internal/tlscert"
 )
 
