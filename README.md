@@ -2,13 +2,14 @@
 
 # ravnd
 
-Self-hosted security log collection for Linux. Agents on your machines send their
-authentication logs to a ravnd server that you run on your own hardware. ravnd parses
-them, stores them in SQLite and lets you search them from the command line or from an
-AI assistant through MCP. Your logs never leave your machines.
+Self-hosted security log collection and detection for Linux. Agents on your machines send
+their authentication logs to a ravnd server that you run on your own hardware. ravnd parses
+them, stores them in SQLite, raises alerts on attacks such as SSH brute force, and lets you
+search them from the command line or from an AI assistant through MCP. Your logs never leave
+your machines.
 
-> **Status: early (v0.1).** Collection, parsing, storage and search work and are tested
-> against real devices. Detection rules are not built yet. See [Limitations](#limitations).
+> **Status: early (v0.1).** Collection, parsing, storage, search and a first set of detection
+> rules work and are tested against real devices. See [Limitations](#limitations).
 
 ## How it works
 
@@ -178,6 +179,101 @@ Fields: `level`, `host`, `source`, `msg`, `user`, `user_id`, `ip`, `event_type`,
 `risk_score`, `process`. Separate several filters with commas. `--range` takes `1h`, `24h`,
 `7d` and so on (default `24h`).
 
+## Detection
+
+ravnd checks every new event against its detection rules and raises an alert when one
+matches. `ravnd start` loads the built-in rules; nothing has to be configured.
+
+```bash
+ravnd alerts list -o table
+ravnd alerts show <alert-id> -o table      # the alert and the log lines that caused it
+ravnd alerts ack <alert-id>                # take it out of the open list
+```
+
+One incident is one alert. Repeated events of the same kind from the same source join the
+alert that is already open, and its event count goes up. A batch that an agent sends again
+does not change an alert.
+
+### Built-in rules
+
+| Rule | Severity | Fires when |
+|---|---|---|
+| `ssh-brute-force` | high | one address fails 5 SSH passwords on one host in 10 minutes |
+| `ssh-password-spraying` | medium | one address fails SSH passwords for 3 different user names in 10 minutes |
+| `sudo-not-in-sudoers` | medium | a user who is not in sudoers runs sudo |
+| `sudo-password-failures` | medium | sudo gives up after repeated wrong passwords |
+| `su-failed` | low | a user gives a wrong password to `su` |
+
+```bash
+ravnd rules list -o table
+```
+
+### Check the history
+
+Rules run when events arrive. To check events that are already stored, for example after
+you add a rule:
+
+```bash
+ravnd rules run --since 7d
+```
+
+An event that a rule has already checked is not counted again, so you can run this more than
+one time.
+
+### Write your own rules
+
+A rule is one YAML file. Put your rules in a directory and give it to the server. A rule in
+that directory replaces the built-in rule that has the same `id`.
+
+```bash
+ravnd start --rules-dir /etc/ravnd/rules
+```
+
+```yaml
+id: ssh-brute-force
+version: 1
+title: SSH brute force from one address
+severity: high                 # info, low, medium, high or critical
+kind: threshold                # match: one event is enough. threshold: count events.
+match:                         # each field takes one value or a list
+  class_uid: 3002              # authentication
+  status_id: 2                 # failure
+  process: sshd
+  message_contains: ["Failed password", "Failed keyboard-interactive"]
+not:                           # optional: events to leave out
+  parsed:
+    role: supporting
+group_by: [source_ip, host]    # count separately for each address and host
+threshold:
+  count: 5
+  within: 10m                  # add "distinct: user" to count different user names
+tests:
+  fires:
+    - name: five wrong passwords
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:19 web01 sshd[23078]: Failed password for susie from 203.0.113.72 port 49170 ssh2"
+        # four more lines
+  silent:
+    - name: one mistake and then a login
+      collector: syslog
+      lines:
+        - "Dec 10 06:06:33 web01 sshd[23087]: Failed password for labadmin from 203.0.113.72 port 51358 ssh2"
+        - "Dec 10 06:06:33 web01 sshd[23087]: Accepted password for labadmin from 203.0.113.72 port 51358 ssh2"
+```
+
+Fields you can match on: `class_uid`, `status_id`, `process`, `user`, `host`, `source_ip`,
+`message_contains` and `parsed` (the extra fields that the parser finds). You can group by
+`agent_id`, `host`, `process`, `source_ip` and `user`.
+
+Every rule must have at least one test that fires and one that stays silent, made of real
+log lines. ravnd refuses a rule without them, and a misspelled key is an error.
+
+```bash
+ravnd rules validate --rules-dir /etc/ravnd/rules   # is every rule well formed?
+ravnd rules test --rules-dir /etc/ravnd/rules       # does every rule pass its own tests?
+```
+
 ## Use with an AI assistant (MCP)
 
 ```bash
@@ -185,9 +281,9 @@ ravnd mcp setup
 ```
 
 This finds Claude Desktop or Claude Code and adds ravnd as an MCP server. The assistant can
-then search and summarize your logs on your machine. The MCP server is read-only by default.
-Tools: `search_logs`, `get_log_stats`, `get_error_rate`, `get_top_sources`,
-`get_severity_trend`, `scan_pii`.
+then search and summarize your logs and explain alerts, on your machine. The MCP server is
+read-only by default. Tools: `search_logs`, `get_alerts`, `get_log_stats`, `get_error_rate`,
+`get_top_sources`, `get_severity_trend`, `scan_pii`.
 
 ## What ravnd understands
 
@@ -205,7 +301,8 @@ license checks, no account sign-in.
 
 ## Limitations
 
-- No detection rules or alerts yet. ravnd collects, parses, stores and searches.
+- Detection has five rules for SSH, sudo and su. There are no rules yet for account changes,
+  and alerts are not sent anywhere: you read them with `ravnd alerts` or through MCP.
 - Many session bookkeeping lines (`session opened`, `New session`) are stored but not yet
   classified.
 - The agent runs on Linux only.
