@@ -8,6 +8,7 @@ func TestCommandTreeIsWired(t *testing.T) {
 	for _, path := range [][]string{
 		{"init"}, {"start"}, {"status"}, {"search"},
 		{"agent", "token", "create"}, {"agent", "token", "list"}, {"agent", "token", "revoke"},
+		{"agent", "enroll"}, {"agent", "list"},
 		{"tls", "fingerprint"}, {"mcp", "setup"}, {"mcp", "start"}, {"mcp", "status"},
 		{"rules", "list"}, {"rules", "validate"}, {"rules", "test"}, {"rules", "run"},
 		{"alerts", "list"}, {"alerts", "show"}, {"alerts", "ack"},

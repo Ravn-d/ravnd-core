@@ -107,6 +107,7 @@ func (a *App) writeJSON(w http.ResponseWriter, body string) {
 }
 
 func (a *App) setupRoutes(mux *http.ServeMux) {
+	mux.Handle("POST /api/v1/agents/enroll", agentauth.NewEnrollHandler(agentauth.NewStore(a.provider.GetDB()), a.logger))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		a.writeJSON(w, `{"status":"ok"}`)
 	})

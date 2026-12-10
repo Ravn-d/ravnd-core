@@ -60,6 +60,7 @@ var startCmd = &cobra.Command{
 
 This starts one HTTPS server on --port (default 8080) with:
   - POST /api/v1/logs/ingest   log ingest for agents (needs an agent token)
+  - POST /api/v1/agents/enroll  a new agent changes a join code for its token
   - GET  /api/v1/status        server status (needs an agent token)
   - GET  /health               health check
 
@@ -114,6 +115,9 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 
 	if err := app.Start(ctx); err != nil {
 		return fmt.Errorf("failed to start application: %w", err)
+	}
+	if err := writeListenPort(startPort); err != nil {
+		w.Printf("Warning: %v\n", err)
 	}
 
 	w.Println("Ravnd started successfully!")

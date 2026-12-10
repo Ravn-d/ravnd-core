@@ -30,6 +30,8 @@ func TestServerRoutes(t *testing.T) {
 		{"status with a valid token", http.MethodGet, "/api/v1/status", token, http.StatusOK},
 		{"ingest without a token", http.MethodPost, "/api/v1/logs/ingest", "", http.StatusUnauthorized},
 		{"removed search placeholder", http.MethodGet, "/api/v1/logs/search", "", http.StatusNotFound},
+		{"enroll needs no token but refuses a wrong code", http.MethodPost, "/api/v1/agents/enroll", "", http.StatusBadRequest},
+		{"enroll is POST only", http.MethodGet, "/api/v1/agents/enroll", "", http.StatusMethodNotAllowed},
 	}
 	for _, c := range cases {
 		req := httptest.NewRequest(c.method, c.path, strings.NewReader("{}"))
