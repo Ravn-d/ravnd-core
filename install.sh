@@ -467,7 +467,7 @@ $RULE
     Data         $DATA_DIR
 
   Use sudo for ravnd commands on this machine:
-    sudo ravnd alerts list -o table      what the detection rules found
+    sudo ravnd alerts list               what the detection rules found
     sudo ravnd agent enroll              add a host that sends logs
     sudo ravnd agent list                the hosts that send logs
     systemctl status ravnd               is the server running
@@ -521,8 +521,8 @@ remove_user() {
 
 uninstall() {
 	banner "uninstaller"
-	remove_service ravnd
 	remove_service ravnd-agent
+	remove_service ravnd
 	remove_program ravnd
 	remove_program ravnd-agent
 	if [ "$PURGE" = yes ]; then
