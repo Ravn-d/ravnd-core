@@ -178,3 +178,35 @@ func TestAgentEnrollReplace(t *testing.T) {
 		t.Fatalf("a code made with --replace must take over web01: %v", err)
 	}
 }
+
+func TestAgentEnrollUsesTheSavedServerAddress(t *testing.T) {
+	enrollSetup(t, true)
+	dir := filepath.Dir(dbPath)
+	if err := os.WriteFile(filepath.Join(dir, listenPortFile), []byte("9443\n"), 0o600); err != nil {
+		t.Fatalf("write port file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, serverHostFile), []byte("logs.example.lan\n"), 0o600); err != nil {
+		t.Fatalf("write host file: %v", err)
+	}
+	out, err := runAgent(t, "enroll")
+	if err != nil {
+		t.Fatalf("agent enroll: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "--server https://logs.example.lan:9443 ") {
+		t.Fatalf("the saved address must be used:\n%s", out)
+	}
+
+	for _, bad := range []string{"", "two words", "https://logs.example.lan", "logs.example.lan/path"} {
+		if err := os.WriteFile(filepath.Join(dir, serverHostFile), []byte(bad+"\n"), 0o600); err != nil {
+			t.Fatalf("write host file: %v", err)
+		}
+		host, err := os.Hostname()
+		if err != nil {
+			t.Fatalf("hostname: %v", err)
+		}
+		out, err := runAgent(t, "enroll")
+		if err != nil || !strings.Contains(out, "--server https://"+host+":9443 ") {
+			t.Fatalf("a saved address %q that is not a plain name must be ignored, got %v:\n%s", bad, err, out)
+		}
+	}
+}

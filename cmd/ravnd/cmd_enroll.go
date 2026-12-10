@@ -22,6 +22,7 @@ import (
 const (
 	installScriptURL = "https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh"
 	listenPortFile   = "listen-port"
+	serverHostFile   = "server-host"
 	defaultPort      = 8080
 )
 
@@ -88,12 +89,27 @@ func readListenPort() int {
 	return port
 }
 
+func readServerHost() string {
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(dbPath), serverHostFile))
+	if err != nil {
+		return ""
+	}
+	host := strings.TrimSpace(string(data))
+	if host == "" || strings.ContainsAny(host, " \t/") {
+		return ""
+	}
+	return host
+}
+
 func serverURL() (string, error) {
 	if enrollURL != "" {
 		if !strings.HasPrefix(enrollURL, "https://") {
 			return "", fmt.Errorf("--url %q must start with https://", enrollURL)
 		}
 		return strings.TrimRight(enrollURL, "/"), nil
+	}
+	if host := readServerHost(); host != "" {
+		return fmt.Sprintf("https://%s:%d", host, readListenPort()), nil
 	}
 	host, err := os.Hostname()
 	if err != nil {
