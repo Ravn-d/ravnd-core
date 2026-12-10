@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -118,11 +119,28 @@ func (a *App) setupRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/status", agentauth.Require(tokens, a.logger, http.HandlerFunc(a.handleStatus)))
 }
 
-func (a *App) handleStatus(w http.ResponseWriter, _ *http.Request) {
+func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 	stats := a.provider.Stats()
 
 	var logCount int64
 	a.provider.GetGORM().Table("log_events").Count(&logCount)
 
-	a.writeJSON(w, fmt.Sprintf(`{"status":"running","log_count":%d,"db_connections":%d}`, logCount, stats.OpenConnections))
+	agentID, _ := agentauth.AgentID(r.Context())
+	var agentEvents int64
+	if err := a.provider.GetDB().QueryRowContext(r.Context(),
+		`SELECT COUNT(*) FROM log_events WHERE agent_id = ?`, agentID).Scan(&agentEvents); err != nil {
+		a.logger.Printf("status: count agent events: %v", err)
+		http.Error(w, `{"error":"status failed"}`, http.StatusInternalServerError)
+		return
+	}
+	body, err := json.Marshal(map[string]any{
+		"status": "running", "log_count": logCount, "db_connections": stats.OpenConnections,
+		"agent_id": agentID, "agent_events": agentEvents,
+	})
+	if err != nil {
+		a.logger.Printf("status: encode: %v", err)
+		http.Error(w, `{"error":"status failed"}`, http.StatusInternalServerError)
+		return
+	}
+	a.writeJSON(w, string(body))
 }
