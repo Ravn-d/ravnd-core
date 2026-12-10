@@ -7,27 +7,39 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Ravn-d/ravnd-core/internal/agentauth"
 )
 
 func TestServerRoutes(t *testing.T) {
-	app := &App{provider: newTestProvider(t), logger: log.New(io.Discard, "", 0)}
+	provider := newTestProvider(t)
+	_, token, err := agentauth.NewStore(provider.GetDB()).Create(t.Context(), "web01")
+	if err != nil {
+		t.Fatalf("create token: %v", err)
+	}
 	mux := http.NewServeMux()
-	app.setupRoutes(mux)
+	NewApp(provider, AppConfig{Logger: log.New(io.Discard, "", 0)}).setupRoutes(mux)
 
 	cases := []struct {
-		method, path string
-		want         int
+		name, method, path, token string
+		want                      int
 	}{
-		{http.MethodGet, "/health", http.StatusOK},
-		{http.MethodGet, "/api/v1/status", http.StatusOK},
-		{http.MethodPost, "/api/v1/logs/ingest", http.StatusUnauthorized},
-		{http.MethodGet, "/api/v1/logs/search", http.StatusNotFound},
+		{"health is open", http.MethodGet, "/health", "", http.StatusOK},
+		{"status without a token", http.MethodGet, "/api/v1/status", "", http.StatusUnauthorized},
+		{"status with a wrong token", http.MethodGet, "/api/v1/status", "rvd_wrong", http.StatusUnauthorized},
+		{"status with a valid token", http.MethodGet, "/api/v1/status", token, http.StatusOK},
+		{"ingest without a token", http.MethodPost, "/api/v1/logs/ingest", "", http.StatusUnauthorized},
+		{"removed search placeholder", http.MethodGet, "/api/v1/logs/search", "", http.StatusNotFound},
 	}
 	for _, c := range cases {
+		req := httptest.NewRequest(c.method, c.path, strings.NewReader("{}"))
+		if c.token != "" {
+			req.Header.Set("Authorization", "Bearer "+c.token)
+		}
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, strings.NewReader("{}")))
+		mux.ServeHTTP(rec, req)
 		if rec.Code != c.want {
-			t.Errorf("%s %s: want %d, got %d", c.method, c.path, c.want, rec.Code)
+			t.Errorf("%s: %s %s: want %d, got %d", c.name, c.method, c.path, c.want, rec.Code)
 		}
 	}
 }

@@ -9,114 +9,35 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
 	"github.com/Ravn-d/ravnd-core/internal/agentauth"
-	"github.com/Ravn-d/ravnd-core/internal/config"
 	"github.com/Ravn-d/ravnd-core/internal/ingest"
-	"github.com/Ravn-d/ravnd-core/pkg/license"
 	"github.com/Ravn-d/ravnd-core/pkg/storage/sqlite"
-	"github.com/Ravn-d/ravnd-core/pkg/telemetry"
 )
 
 type AppConfig struct {
-	Port            int
-	EnableTelemetry bool
-	TelemetryDebug  bool
-	Verbose         bool
-	Logger          *log.Logger
-	TLS             *tls.Config
+	Port   int
+	Logger *log.Logger
+	TLS    *tls.Config
 }
 
 type App struct {
-	provider       *sqlite.SQLiteProvider
-	config         *config.Config
-	appConfig      AppConfig
-	logger         *log.Logger
-	httpServer     *http.Server
-	licenseManager *license.Manager
-	telemetrySvc   *telemetry.Service
-	mu             sync.Mutex
-	running        bool
+	provider   *sqlite.SQLiteProvider
+	appConfig  AppConfig
+	logger     *log.Logger
+	httpServer *http.Server
+	mu         sync.Mutex
+	running    bool
 }
 
-func buildLicenseConfig(cfg *config.Config) *license.Config {
-	licenseConfig := &license.Config{
-		PublicKeyPath: "",
-		StoragePath:   "./data/license",
-		Version:       "0.1.0",
-	}
-	if cfg == nil {
-		return licenseConfig
-	}
-	if cfg.License.PublicKeyPath != "" {
-		licenseConfig.PublicKeyPath = cfg.License.PublicKeyPath
-		licenseConfig.StoragePath = cfg.License.StoragePath
-	}
-	if cfg.Heartbeat.Endpoint != "" {
-		licenseConfig.HeartbeatEndpoint = cfg.Heartbeat.Endpoint
-	}
-	licenseConfig.HeartbeatInterval = cfg.Heartbeat.IntervalSeconds
-	licenseConfig.GracePeriodHours = cfg.Heartbeat.GracePeriodHours
-	licenseConfig.LeaseStatePath = "./data/lease_state.enc"
-	if cfg.Heartbeat.LeaseStatePath != "" {
-		licenseConfig.LeaseStatePath = cfg.Heartbeat.LeaseStatePath
-	}
-	return licenseConfig
-}
-
-func startTelemetryService(ctx context.Context, logger *log.Logger, cfg *config.Config, appCfg AppConfig, licenseKey string) *telemetry.Service {
-	telemetryCfg := telemetry.DefaultConfig()
-	telemetryCfg.Enabled = true
-	telemetryCfg.Debug = appCfg.TelemetryDebug
-	if cfg != nil && cfg.Telemetry.Endpoint != "" {
-		telemetryCfg.Endpoint = cfg.Telemetry.Endpoint
-	}
-	if licenseKey != "" {
-		if secret, err := telemetry.DeriveHMACSecret(licenseKey); err == nil {
-			telemetryCfg.HMACSecret = secret
-		}
-	}
-	svc := telemetry.NewService(telemetryCfg)
-	if err := svc.Start(ctx); err != nil {
-		logger.Printf("Warning: Failed to start telemetry: %v\n", err)
-	}
-	return svc
-}
-
-func NewApp(ctx context.Context, provider *sqlite.SQLiteProvider, cfg *config.Config, appCfg AppConfig) (*App, error) {
+func NewApp(provider *sqlite.SQLiteProvider, appCfg AppConfig) *App {
 	logger := appCfg.Logger
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
 	}
-
-	licenseManager, err := license.NewManager(buildLicenseConfig(cfg))
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize license manager: %w", err)
-	}
-
-	licenseKey := os.Getenv("RAVND_LICENSE_KEY")
-	if licenseKey != "" {
-		if err := licenseManager.Activate(licenseKey); err != nil {
-			logger.Printf("Warning: Failed to activate license: %v\n", err)
-		}
-	}
-
-	var telemetrySvc *telemetry.Service
-	if appCfg.EnableTelemetry {
-		telemetrySvc = startTelemetryService(ctx, logger, cfg, appCfg, licenseKey)
-	}
-
-	return &App{
-		provider:       provider,
-		config:         cfg,
-		appConfig:      appCfg,
-		logger:         logger,
-		licenseManager: licenseManager,
-		telemetrySvc:   telemetrySvc,
-	}, nil
+	return &App{provider: provider, appConfig: appCfg, logger: logger}
 }
 
 func (a *App) Start(ctx context.Context) error {
@@ -161,18 +82,6 @@ func (a *App) Stop(ctx context.Context) error {
 		return nil
 	}
 
-	if a.licenseManager != nil {
-		if err := a.licenseManager.Stop(); err != nil {
-			a.logger.Printf("License heartbeat shutdown error: %v\n", err)
-		}
-	}
-
-	if a.telemetrySvc != nil {
-		if err := a.telemetrySvc.Stop(); err != nil {
-			a.logger.Printf("Telemetry shutdown error: %v\n", err)
-		}
-	}
-
 	if a.httpServer != nil {
 		if err := a.httpServer.Shutdown(ctx); err != nil {
 			a.logger.Printf("HTTP server shutdown error: %v\n", err)
@@ -202,7 +111,7 @@ func (a *App) setupRoutes(mux *http.ServeMux) {
 
 	tokens := agentauth.NewStore(a.provider.GetDB())
 	mux.Handle("POST /api/v1/logs/ingest", agentauth.Require(tokens, a.logger, ingest.NewHandler(ingest.NewSQLiteStore(a.provider.GetDB()), a.logger)))
-	mux.HandleFunc("/api/v1/status", a.handleStatus)
+	mux.Handle("GET /api/v1/status", agentauth.Require(tokens, a.logger, http.HandlerFunc(a.handleStatus)))
 }
 
 func (a *App) handleStatus(w http.ResponseWriter, _ *http.Request) {

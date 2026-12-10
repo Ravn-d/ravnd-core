@@ -134,7 +134,3 @@ SECURITY_AUDIT.md
 .secrets/
 *.p12
 *.pfx
-
-# Public verification keys are embedded into the build
-!pkg/license/public_key.pem
-!pkg/license/pqc_public_key.pem

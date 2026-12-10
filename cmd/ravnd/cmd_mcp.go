@@ -203,6 +203,7 @@ func runMCPStart(cmd *cobra.Command, _ []string) (err error) {
 	security := ravndmcp.NewSecurityMiddleware(secCfg)
 
 	handler := ravndmcp.NewHandler(mcpReadOnly)
+	handler.SetVersion(version)
 	tools := ravndmcp.NewTools(provider.GetDB(), mcpReadOnly, security)
 	tools.RegisterAll(handler)
 

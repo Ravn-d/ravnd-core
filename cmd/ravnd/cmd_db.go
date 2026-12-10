@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	crypto_rand "crypto/rand"
 	"crypto/tls"
-	"encoding/hex"
 	"fmt"
 	"log"
 	"os"
@@ -15,14 +13,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Ravn-d/ravnd-core/internal/closer"
-	"github.com/Ravn-d/ravnd-core/internal/config"
-	"github.com/Ravn-d/ravnd-core/internal/password"
 	"github.com/Ravn-d/ravnd-core/internal/textout"
 	"github.com/Ravn-d/ravnd-core/internal/tlscert"
 	"github.com/Ravn-d/ravnd-core/pkg/storage/sqlite"
 )
-
-const pidFilePath = "/tmp/ravnd.pid"
 
 var initCmd = &cobra.Command{
 	Use:   "init",
@@ -66,7 +60,7 @@ var startCmd = &cobra.Command{
 
 This starts one HTTPS server on --port (default 8080) with:
   - POST /api/v1/logs/ingest   log ingest for agents (needs an agent token)
-  - GET  /api/v1/status        server status
+  - GET  /api/v1/status        server status (needs an agent token)
   - GET  /health               health check
 
 TLS is on by default. Agents pin the certificate fingerprint that is shown
@@ -76,11 +70,9 @@ debugging.`,
 }
 
 var (
-	startPort           int
-	startTelemetry      bool
-	startTelemetryDebug bool
-	startNoTLS          bool
-	startTLSDir         string
+	startPort   int
+	startNoTLS  bool
+	startTLSDir string
 )
 
 func runStart(cmd *cobra.Command, _ []string) (err error) {
@@ -90,11 +82,6 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 	defer closer.JoinFunc(&err, w.Close, "output")
 
 	w.Println("Starting Ravnd...")
-
-	cfg, cfgErr := config.Load()
-	if cfgErr != nil {
-		w.Printf("Warning: Could not load config file, using defaults: %v\n", cfgErr)
-	}
 
 	provider, err := openProvider(ctx, false)
 	if err != nil {
@@ -107,24 +94,16 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 		return fmt.Errorf("failed to run migrations: %w", err)
 	}
 
-	bootstrapAdminUser(ctx, w, provider)
-
 	tlsConfig, scheme, err := serverTLS(w)
 	if err != nil {
 		return err
 	}
 
-	app, err := NewApp(ctx, provider, cfg, AppConfig{
-		Port:            startPort,
-		EnableTelemetry: startTelemetry,
-		TelemetryDebug:  startTelemetryDebug,
-		Verbose:         verbose,
-		Logger:          log.New(cmd.OutOrStdout(), "", 0),
-		TLS:             tlsConfig,
+	app := NewApp(provider, AppConfig{
+		Port:   startPort,
+		Logger: log.New(cmd.OutOrStdout(), "", 0),
+		TLS:    tlsConfig,
 	})
-	if err != nil {
-		return fmt.Errorf("failed to create application: %w", err)
-	}
 
 	if err := app.Start(ctx); err != nil {
 		return fmt.Errorf("failed to start application: %w", err)
@@ -143,93 +122,9 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 	return app.Stop(ctx)
 }
 
-func bootstrapAdminUser(ctx context.Context, w *textout.Writer, provider *sqlite.SQLiteProvider) {
-	db := provider.GetDB()
-
-	var count int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users").Scan(&count); err != nil {
-		return
-	}
-	if count > 0 {
-		return
-	}
-
-	bytes := make([]byte, 16)
-	if _, err := crypto_rand.Read(bytes); err != nil {
-		w.Printf("Warning: could not generate password: %v\n", err)
-		return
-	}
-	initialPassword := hex.EncodeToString(bytes)
-
-	hash, err := password.Hash(initialPassword)
-	if err != nil {
-		w.Printf("Warning: could not create admin user: %v\n", err)
-		return
-	}
-
-	_, err = db.ExecContext(ctx,
-		`INSERT INTO users (username, email, password_hash, role) VALUES (?, ?, ?, ?)`,
-		"admin", "admin@localhost", hash, "admin")
-	if err != nil {
-		w.Printf("Warning: could not create admin user: %v\n", err)
-		return
-	}
-
-	w.Println("")
-	w.Println("========================================")
-	w.Println("  FIRST RUN - Admin Account Created")
-	w.Println("========================================")
-	w.Printf("  Username: admin\n")
-	w.Printf("  Password: %s\n", initialPassword)
-	w.Println("========================================")
-	w.Println("  Save this password! It won't be shown again.")
-	w.Println("========================================")
-	w.Println("")
-}
-
-var stopCmd = &cobra.Command{
-	Use:   "stop",
-	Short: "Stop the collector gracefully",
-	Long: `Stop a running Ravnd instance gracefully.
-
-This sends a shutdown signal to the running process.`,
-	RunE: runStop,
-}
-
-func runStop(cmd *cobra.Command, _ []string) (err error) {
-	w := textout.New(cmd.OutOrStdout())
-	defer closer.JoinFunc(&err, w.Close, "output")
-
-	w.Println("Sending stop signal to Ravnd...")
-
-	pidData, readErr := os.ReadFile(pidFilePath)
-	if readErr != nil {
-		w.Println("No running Ravnd process found (missing PID file).")
-		w.Println("Use Ctrl+C in the terminal running 'ravnd start'")
-		return nil
-	}
-
-	var pid int
-	if _, err := fmt.Sscanf(string(pidData), "%d", &pid); err != nil {
-		return fmt.Errorf("invalid PID file: %w", err)
-	}
-
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return fmt.Errorf("failed to find process %d: %w", pid, err)
-	}
-
-	if err := process.Signal(syscall.SIGTERM); err != nil {
-		return fmt.Errorf("failed to send stop signal to process %d: %w", pid, err)
-	}
-
-	w.Printf("Stop signal sent to process %d\n", pid)
-	return nil
-}
-
 var statusCmd = &cobra.Command{
 	Use:   "status",
-	Short: "Show running status and statistics",
+	Short: "Show database and log statistics",
 	Long: `Show the database path and connection counts, the number of stored
 log events, and the timestamp of the newest event.`,
 	RunE: runStatus,

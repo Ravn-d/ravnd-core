@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -14,12 +17,10 @@ import (
 )
 
 var (
-	cfgFile      string
 	dbPath       string
 	outputFormat string
-	verbose      bool
 
-	version   = "0.1.0"
+	version   = "dev"
 	commit    = "unknown"
 	buildDate = "unknown"
 )
@@ -47,7 +48,8 @@ Features:
   - Parsers for syslog, journald, nginx and Suricata logs
   - Label and text search from the command line
   - MCP server for AI assistants
-  - Optional telemetry: off by default, sends only aggregate counts`,
+
+ravnd makes no outside connections.`,
 	Version: fmt.Sprintf("%s (commit: %s, built: %s)", version, commit, buildDate),
 }
 
@@ -81,6 +83,8 @@ func outputResults(out io.Writer, data interface{}, format string) error {
 func outputTable(out io.Writer, data interface{}) error {
 	w := textout.New(out)
 	switch v := data.(type) {
+	case *QueryResult:
+		return outputQueryTable(out, v)
 	case []map[string]interface{}:
 		for i, item := range v {
 			w.Printf("--- Entry %d ---\n", i+1)
@@ -92,6 +96,61 @@ func outputTable(out io.Writer, data interface{}) error {
 		w.Printf("%+v\n", data)
 	}
 	return w.Close()
+}
+
+var queryTableColumns = []struct{ title, field string }{
+	{"TIME", "timestamp"},
+	{"HOST", "host"},
+	{"SEVERITY", "severity"},
+	{"USER", "username"},
+	{"IP", "source_ip"},
+	{"MESSAGE", "message"},
+}
+
+func outputQueryTable(out io.Writer, result *QueryResult) error {
+	if len(result.Rows) == 0 {
+		if _, err := fmt.Fprintln(out, "No matching events."); err != nil {
+			return fmt.Errorf("write table: %w", err)
+		}
+		return nil
+	}
+
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	titles := make([]string, len(queryTableColumns))
+	for i, column := range queryTableColumns {
+		titles[i] = column.title
+	}
+	lines := []string{strings.Join(titles, "\t")}
+	for _, row := range result.Rows {
+		cells := make([]string, len(queryTableColumns))
+		for i, column := range queryTableColumns {
+			cells[i] = tableCell(row[column.field])
+		}
+		lines = append(lines, strings.Join(cells, "\t"))
+	}
+	if _, err := fmt.Fprintln(tw, strings.Join(lines, "\n")); err != nil {
+		return fmt.Errorf("write table: %w", err)
+	}
+	if err := tw.Flush(); err != nil {
+		return fmt.Errorf("write table: %w", err)
+	}
+	return nil
+}
+
+func tableCell(value interface{}) string {
+	switch v := value.(type) {
+	case nil:
+		return "-"
+	case time.Time:
+		return v.UTC().Format("2006-01-02 15:04:05Z")
+	case string:
+		if v == "" {
+			return "-"
+		}
+		return strings.NewReplacer("\t", " ", "\n", " ").Replace(v)
+	default:
+		return fmt.Sprint(v)
+	}
 }
 
 func printFields(w *textout.Writer, indent string, fields map[string]interface{}) {
@@ -113,32 +172,21 @@ func printNestedFields(w *textout.Writer, fields map[string]interface{}) {
 }
 
 func init() {
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file path")
 	rootCmd.PersistentFlags().StringVar(&dbPath, "db-path", "./data/ravnd.db", "path to SQLite database")
 	rootCmd.PersistentFlags().StringVarP(&outputFormat, "output", "o", "json", "output format (json|table)")
-	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "verbose output")
 
 	rootCmd.AddCommand(initCmd)
 
 	startCmd.Flags().IntVar(&startPort, "port", 8080, "API server port")
-	startCmd.Flags().BoolVar(&startTelemetry, "telemetry", false, "enable opt-in telemetry to Ravnd cloud")
-	startCmd.Flags().BoolVar(&startTelemetryDebug, "telemetry-debug", false, "print telemetry payloads (debug)")
 	startCmd.Flags().BoolVar(&startNoTLS, "no-tls", false, "serve plain HTTP (local debugging only)")
 	startCmd.Flags().StringVar(&startTLSDir, "tls-dir", "", "directory for the TLS certificate (default: tls next to the database)")
 	rootCmd.AddCommand(startCmd)
-
-	rootCmd.AddCommand(stopCmd)
 
 	rootCmd.AddCommand(statusCmd)
 
 	searchCmd.Flags().IntVar(&searchLimit, "limit", 100, "maximum number of results")
 	searchCmd.Flags().StringVar(&searchTimeRange, "range", "24h", "time range (e.g., 1h, 24h, 7d)")
 	rootCmd.AddCommand(searchCmd)
-
-	authCmd.AddCommand(authLoginCmd)
-	authCmd.AddCommand(authStatusCmd)
-	authCmd.AddCommand(authLogoutCmd)
-	rootCmd.AddCommand(authCmd)
 
 	mcpStartCmd.Flags().StringVar(&mcpTransport, "transport", "stdio", "transport type (stdio|http)")
 	mcpStartCmd.Flags().BoolVar(&mcpReadOnly, "read-only", true, "read-only mode (no remediation)")

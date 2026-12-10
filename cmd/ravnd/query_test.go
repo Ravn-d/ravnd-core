@@ -151,3 +151,47 @@ func TestSearchRejectsFilterWithoutOperator(t *testing.T) {
 		t.Fatalf("want a no operator error, got %v", err)
 	}
 }
+
+func TestSearchTableOutput(t *testing.T) {
+	ex := newSearchDB(t, searchSeed)
+	result, err := ex.Execute(context.Background(), `{process="sudo"}`, 100, "1h")
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	var out strings.Builder
+	if err := outputResults(&out, result, "table"); err != nil {
+		t.Fatalf("table output: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("want a header and one row, got %d lines:\n%s", len(lines), out.String())
+	}
+	for _, column := range []string{"TIME", "HOST", "SEVERITY", "USER", "IP", "MESSAGE"} {
+		if !strings.Contains(lines[0], column) {
+			t.Errorf("header %q lacks column %s", lines[0], column)
+		}
+	}
+	for _, value := range []string{"web01", "critical", "susie", "susie : user NOT in sudoers"} {
+		if !strings.Contains(lines[1], value) {
+			t.Errorf("row %q lacks %q", lines[1], value)
+		}
+	}
+	if strings.Contains(out.String(), "map[") || strings.Contains(out.String(), "&{") {
+		t.Errorf("table output is a raw data dump:\n%s", out.String())
+	}
+}
+
+func TestSearchTableOutputWithNoRows(t *testing.T) {
+	ex := newSearchDB(t, searchSeed)
+	result, err := ex.Execute(context.Background(), `{process="nginx"}`, 100, "1h")
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	var out strings.Builder
+	if err := outputResults(&out, result, "table"); err != nil {
+		t.Fatalf("table output: %v", err)
+	}
+	if strings.TrimSpace(out.String()) != "No matching events." {
+		t.Errorf("want a plain no-results line, got %q", out.String())
+	}
+}

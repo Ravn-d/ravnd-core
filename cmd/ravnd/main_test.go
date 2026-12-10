@@ -6,9 +6,9 @@ import (
 
 func TestCommandTreeIsWired(t *testing.T) {
 	for _, path := range [][]string{
-		{"start"}, {"stop"}, {"status"}, {"search"},
+		{"init"}, {"start"}, {"status"}, {"search"},
 		{"agent", "token", "create"}, {"agent", "token", "list"}, {"agent", "token", "revoke"},
-		{"tls", "fingerprint"}, {"mcp", "start"}, {"auth", "login"},
+		{"tls", "fingerprint"}, {"mcp", "setup"}, {"mcp", "start"}, {"mcp", "status"},
 	} {
 		cmd, rest, err := rootCmd.Find(path)
 		if err != nil || len(rest) != 0 || cmd == rootCmd {
@@ -17,15 +17,34 @@ func TestCommandTreeIsWired(t *testing.T) {
 	}
 }
 
-func TestStartDefaultsArePrivate(t *testing.T) {
-	for flag, want := range map[string]string{"no-tls": "false", "telemetry": "false", "telemetry-debug": "false"} {
-		f := startCmd.Flags().Lookup(flag)
-		if f == nil {
-			t.Errorf("start has no --%s flag", flag)
-			continue
+func TestRemovedCommandsStayRemoved(t *testing.T) {
+	for _, name := range []string{"auth", "stop", "scan"} {
+		cmd, _, err := rootCmd.Find([]string{name})
+		if err == nil && cmd != rootCmd {
+			t.Errorf("command %q is registered; it has no working backend in core", name)
 		}
-		if f.DefValue != want {
-			t.Errorf("--%s defaults to %s, want %s", flag, f.DefValue, want)
+	}
+}
+
+func TestStartServesTLSByDefault(t *testing.T) {
+	f := startCmd.Flags().Lookup("no-tls")
+	if f == nil {
+		t.Fatal("start has no --no-tls flag")
+	}
+	if f.DefValue != "false" {
+		t.Errorf("--no-tls defaults to %s, want false", f.DefValue)
+	}
+}
+
+func TestStartHasNoOutboundFlags(t *testing.T) {
+	for _, flag := range []string{"telemetry", "telemetry-debug", "syslog-port"} {
+		if startCmd.Flags().Lookup(flag) != nil {
+			t.Errorf("start still has --%s", flag)
+		}
+	}
+	for _, flag := range []string{"config", "verbose"} {
+		if rootCmd.PersistentFlags().Lookup(flag) != nil {
+			t.Errorf("ravnd still has --%s, which nothing reads", flag)
 		}
 	}
 }
