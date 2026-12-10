@@ -129,6 +129,27 @@ ravnd status
 ravnd search '{host="web01"}'
 ```
 
+### Run the agent as a service
+
+To start the agent at boot, run it as a systemd service with its own user. The unit file is
+`agents/linux/ravnd-agent.service`. It works with systemd 237 and later.
+
+```bash
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin \
+  --groups adm,systemd-journal ravnd-agent
+sudo install -d -m 0750 -o root -g ravnd-agent /etc/ravnd
+sudo install -m 0640 -o root -g ravnd-agent agent.json /etc/ravnd/agent.json
+sudo install -m 0755 ravnd-agent /usr/local/bin/ravnd-agent
+sudo install -m 0644 ravnd-agent.service /etc/systemd/system/ravnd-agent.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now ravnd-agent
+systemctl status ravnd-agent
+```
+
+The service user can read the logs through the `adm` and `systemd-journal` groups, and only
+root and that user can read the config with the token. Do not set `state_dir` in the config:
+the service keeps its read position in `/var/lib/ravnd-agent`.
+
 ### Agent settings
 
 | Key | Default | Meaning |
@@ -199,6 +220,10 @@ does not change an alert.
 | Rule | Severity | Fires when |
 |---|---|---|
 | `ssh-brute-force` | high | one address fails 5 SSH passwords on one host in 10 minutes |
+| `account-added-to-privileged-group` | high | a user is added to a group such as sudo, wheel or docker |
+| `service-account-given-login-shell` | high | an account without a login shell gets a real shell |
+| `sudo-stops-security-service` | high | sudo stops, disables or masks a logging or security service |
+| `account-created-with-login-shell` | medium | a new account that can log in is created |
 | `ssh-password-spraying` | medium | one address fails SSH passwords for 3 different user names in 10 minutes |
 | `ssh-invalid-user-scan` | medium | one address tries 4 different user names that do not exist in 10 minutes |
 | `sudo-not-in-sudoers` | medium | a user who is not in sudoers runs sudo |
@@ -289,8 +314,9 @@ read-only by default. Tools: `search_logs`, `get_alerts`, `get_log_stats`, `get_
 
 ## What ravnd understands
 
-- Syslog (RFC 3164 and RFC 5424) and journald, with programs such as `sshd`, `sudo`, `su`,
-  PAM and `systemd-logind`
+- Syslog (RFC 3164 and RFC 5424) and journald, with these programs: `sshd`, `sudo`, `su` and
+  their PAM lines, and the account tools `useradd`, `usermod`, `userdel`, `gpasswd` and
+  `chpasswd`
 - nginx access logs
 - Suricata EVE JSON
 
@@ -303,8 +329,10 @@ license checks, no account sign-in.
 
 ## Limitations
 
-- Detection has seven rules for SSH, sudo and su. There are no rules yet for account changes,
-  and alerts are not sent anywhere: you read them with `ravnd alerts` or through MCP.
+- Detection has eleven rules for SSH, sudo, su and account changes. Alerts are not sent
+  anywhere: you read them with `ravnd alerts` or through MCP.
+- The account rules read the log lines of the shadow tools on Debian and Ubuntu. Other
+  systems can write these lines differently.
 - Many session bookkeeping lines (`session opened`, `New session`) are stored but not yet
   classified.
 - The agent runs on Linux only.
