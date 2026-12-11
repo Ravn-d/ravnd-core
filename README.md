@@ -129,6 +129,47 @@ You can also download the files yourself from the
 [releases page](https://github.com/Ravn-d/ravnd-core/releases) and check them with
 `sha256sum -c SHA256SUMS`.
 
+### Install with dnf or apt
+
+  Packages for Fedora, Debian and Ubuntu are in a signed repository. Use either the packages or
+  the install script on a machine, not both.
+
+  Fedora:
+
+  ```bash
+  sudo curl -fsSLo /etc/yum.repos.d/ravnd.repo https://packages.ravnd.ai/ravnd.repo
+  sudo dnf install ravnd
+  ```
+
+  Debian and Ubuntu:
+
+  ```bash
+  curl -fsSL https://packages.ravnd.ai/ravnd-packages.asc | sudo gpg --dearmor -o /usr/share/keyrings/ravnd.gpg
+  echo "deb [signed-by=/usr/share/keyrings/ravnd.gpg] https://packages.ravnd.ai/deb stable main" | sudo tee /etc/apt/sources.list.d/ravnd.list
+  sudo apt update
+  sudo apt install ravnd
+  ```
+
+  Then start the server and add a host:
+
+  ```bash
+  sudo systemctl enable --now ravnd
+  sudo ravnd agent enroll
+  ```
+
+  On a host that sends logs, install `ravnd-agent` the same way, then connect it with the
+  values that `ravnd agent enroll` printed:
+
+  ```bash
+  sudo ravnd-agent -enroll -server URL -join CODE -fingerprint FINGERPRINT
+  sudo systemctl enable --now ravnd-agent
+  ```
+
+  A package never starts a service by itself. Updates come with `sudo dnf upgrade` or
+  `sudo apt upgrade`. The packages are signed with the key
+  `1D2A 6B92 766C 2EA3 53C3 7B3D 62D9 6B0D B91C B509`.
+
+
 ### Uninstall
 
 ```bash
