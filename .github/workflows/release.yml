@@ -28,11 +28,40 @@ jobs:
         run: make check
 
       - name: Build release files
+        env:
+          RAVND_SIGNING_KEY: ${{ secrets.RAVND_SIGNING_KEY }}
+          NFPM_PASSPHRASE: ${{ secrets.RAVND_SIGNING_PASSPHRASE }}
         run: |
+          umask 077
+          printf '%s\n' "$RAVND_SIGNING_KEY" > "$RUNNER_TEMP/signing-key.asc"
+          export RAVND_SIGNING_KEY_FILE="$RUNNER_TEMP/signing-key.asc"
           make dist VERSION="${GITHUB_REF_NAME#v}"
           make packages VERSION="${GITHUB_REF_NAME#v}"
+
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --title "ravnd $GITHUB_REF_NAME" --generate-notes --verify-tag
+      - name: Build the package repositories
+        env:
+          RAVND_SIGNING_PASSPHRASE: ${{ secrets.RAVND_SIGNING_PASSPHRASE }}
+          RAVND_SIGNING_KEY_ID: 62D96B0DB91CB509
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq createrepo-c apt-utils
+          gpg --batch --import "$RUNNER_TEMP/signing-key.asc"
+          rm -f "$RUNNER_TEMP/signing-key.asc"
+          packaging/build-repo.sh dist "$RUNNER_TEMP/site"
+
+      - name: Publish the package repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/site"
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Packages for $GITHUB_REF_NAME"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
