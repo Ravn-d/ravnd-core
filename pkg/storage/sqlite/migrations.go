@@ -537,6 +537,23 @@ var migrations = []Migration{
 			ALTER TABLE alerts DROP COLUMN announce;
 		`,
 	},
+	{
+		Version: 19,
+		Name:    "create_server_settings_and_index_log_age",
+		Up: `
+			CREATE TABLE server_settings (
+				key TEXT PRIMARY KEY,
+				value TEXT NOT NULL,
+				updated_at DATETIME NOT NULL
+			);
+
+			CREATE INDEX IF NOT EXISTS idx_log_events_created_at ON log_events(created_at);
+		`,
+		Down: `
+			DROP INDEX IF EXISTS idx_log_events_created_at;
+			DROP TABLE IF EXISTS server_settings;
+		`,
+	},
 }
 
 // GetMigrations returns all available migrations
