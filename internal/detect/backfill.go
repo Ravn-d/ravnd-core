@@ -18,7 +18,7 @@ func Backfill(ctx context.Context, db *sql.DB, rules []Rule, since time.Time) (e
 	if err != nil {
 		return 0, fmt.Errorf("begin backfill: %w", err)
 	}
-	detector := NewDetector(rules)
+	detector := NewDetector(rules).Quiet()
 	for offset := 0; ; offset += backfillPage {
 		page, err := storedEvents(ctx, tx, since, offset)
 		if err == nil && len(page) > 0 {

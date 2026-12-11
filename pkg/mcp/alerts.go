@@ -12,11 +12,6 @@ const (
 	maxEvidenceLines  = 10
 )
 
-type alertWithEvidence struct {
-	detect.Alert
-	Events []detect.AlertEvent `json:"events"`
-}
-
 func (t *Tools) getAlerts(ctx context.Context, args map[string]interface{}) ToolsCallResult {
 	status := detect.StatusOpen
 	if given, ok := args["status"].(string); ok && given != "" {
@@ -37,16 +32,13 @@ func (t *Tools) getAlerts(ctx context.Context, args map[string]interface{}) Tool
 	if err != nil {
 		return ErrorResult(err.Error())
 	}
-	out := make([]alertWithEvidence, 0, len(alerts))
+	out := make([]detect.AlertWithEvents, 0, len(alerts))
 	for _, alert := range alerts {
-		events, err := store.Events(ctx, alert.ID)
+		withEvents, err := store.Evidence(ctx, alert, maxEvidenceLines)
 		if err != nil {
 			return ErrorResult(err.Error())
 		}
-		if len(events) > maxEvidenceLines {
-			events = events[:maxEvidenceLines]
-		}
-		out = append(out, alertWithEvidence{Alert: alert, Events: events})
+		out = append(out, withEvents)
 	}
 	return jsonResult(map[string]interface{}{"count": len(out), "alerts": out})
 }
