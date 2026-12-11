@@ -113,8 +113,10 @@ func runAlertsShow(cmd *cobra.Command, args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	expired := len(events) == 0 && alert.EventCount > 0
 	if chosenFormat(cmd.OutOrStdout()) != "table" {
-		return outputResults(cmd.OutOrStdout(), map[string]interface{}{"alert": alert, "events": events}, "json")
+		return outputResults(cmd.OutOrStdout(),
+			map[string]interface{}{"alert": alert, "events": events, "events_expired": expired}, "json")
 	}
 	w := textout.New(cmd.OutOrStdout())
 	defer closer.JoinFunc(&err, w.Close, "output")
@@ -128,6 +130,9 @@ func runAlertsShow(cmd *cobra.Command, args []string) (err error) {
 	w.Printf("  Events:     %d\n\n", alert.EventCount)
 	for _, ev := range events {
 		w.Printf("  %s  %s  %s\n", ev.Timestamp.UTC().Format(alertTime), ev.Host, ev.Message)
+	}
+	if expired {
+		w.Println("  The log lines of this alert are no longer stored (see: ravnd retention show).")
 	}
 	return nil
 }
