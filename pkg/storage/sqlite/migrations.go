@@ -504,6 +504,39 @@ var migrations = []Migration{
 		`,
 		Down: `DROP TABLE IF EXISTS join_codes;`,
 	},
+	{
+		Version: 18,
+		Name:    "create_alert_delivery_tables",
+		Up: `
+			ALTER TABLE alerts ADD COLUMN announce INTEGER NOT NULL DEFAULT 1;
+
+			CREATE TABLE notify_channels (
+				id TEXT PRIMARY KEY,
+				kind TEXT NOT NULL,
+				min_severity TEXT NOT NULL,
+				settings TEXT NOT NULL,
+				created_at DATETIME NOT NULL
+			);
+
+			CREATE TABLE alert_deliveries (
+				alert_id TEXT NOT NULL,
+				channel_id TEXT NOT NULL,
+				status TEXT NOT NULL,
+				attempts INTEGER NOT NULL DEFAULT 0,
+				next_attempt_unix INTEGER NOT NULL DEFAULT 0,
+				last_error TEXT NOT NULL DEFAULT '',
+				updated_at DATETIME NOT NULL,
+				PRIMARY KEY (alert_id, channel_id)
+			);
+
+			CREATE INDEX idx_alert_deliveries_channel_status ON alert_deliveries(channel_id, status);
+		`,
+		Down: `
+			DROP TABLE IF EXISTS alert_deliveries;
+			DROP TABLE IF EXISTS notify_channels;
+			ALTER TABLE alerts DROP COLUMN announce;
+		`,
+	},
 }
 
 // GetMigrations returns all available migrations

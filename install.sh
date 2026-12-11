@@ -714,6 +714,7 @@ $RULE
     sudo ravnd alerts list               what the detection rules found
     sudo ravnd agent enroll              add a host that sends logs
     sudo ravnd agent list                the hosts that send logs
+    sudo ravnd notify add webhook        get a message for each new alert
     systemctl status ravnd               is the server running
     journalctl -u ravnd                  the server log
 

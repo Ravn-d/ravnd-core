@@ -139,12 +139,12 @@ func (d *Detector) openIncident(ctx context.Context, tx *sql.Tx, rule Rule, key 
 		INSERT INTO alerts (
 			id, dedup_key, rule_id, rule_version, title, severity, severity_id, group_key,
 			host, username, source_ip, process_name, agent_id,
-			window_start, first_seen, last_seen, event_count, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+			window_start, first_seen, last_seen, event_count, created_at, announce
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		id, dedup, rule.ID, rule.Version, rule.Title, rule.Severity, severityID, key,
 		nullText(group["host"]), nullText(group["user"]), nullText(group["source_ip"]),
 		nullText(group["process"]), nullText(group["agent_id"]),
-		first, first, last, d.now().UTC()); err != nil {
+		first, first, last, d.now().UTC(), d.announce); err != nil {
 		return "", fmt.Errorf("store alert: %w", err)
 	}
 	for _, h := range window {

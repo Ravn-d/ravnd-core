@@ -38,6 +38,11 @@ type AlertEvent struct {
 	Message   string    `json:"message"`
 }
 
+type AlertWithEvents struct {
+	Alert
+	Events []AlertEvent `json:"events"`
+}
+
 type AlertStore struct {
 	db *sql.DB
 }
@@ -94,11 +99,25 @@ func (s *AlertStore) Get(ctx context.Context, id string) (Alert, error) {
 	return a, nil
 }
 
-func (s *AlertStore) Events(ctx context.Context, id string) (events []AlertEvent, err error) {
+const allEvents = -1
+
+func (s *AlertStore) Events(ctx context.Context, id string) ([]AlertEvent, error) {
+	return s.events(ctx, id, allEvents)
+}
+
+func (s *AlertStore) Evidence(ctx context.Context, alert Alert, maxLines int) (AlertWithEvents, error) {
+	events, err := s.events(ctx, alert.ID, maxLines)
+	if err != nil {
+		return AlertWithEvents{}, err
+	}
+	return AlertWithEvents{Alert: alert, Events: events}, nil
+}
+
+func (s *AlertStore) events(ctx context.Context, id string, limit int) (events []AlertEvent, err error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT e.id, e.timestamp, COALESCE(e.host, ''), e.message
 		FROM alert_events ae JOIN log_events e ON e.id = ae.event_id
-		WHERE ae.alert_id = ? ORDER BY e.timestamp`, id)
+		WHERE ae.alert_id = ? ORDER BY e.timestamp LIMIT ?`, id, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list alert events: %w", err)
 	}

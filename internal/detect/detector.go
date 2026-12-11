@@ -2,25 +2,29 @@ package detect
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/Ravn-d/ravnd-core/internal/ingest"
+	"github.com/Ravn-d/ravnd-core/internal/randid"
 )
 
 const MatchWindow = time.Hour
 
 type Detector struct {
-	rules []Rule
-	now   func() time.Time
+	rules    []Rule
+	now      func() time.Time
+	announce bool
 }
 
 func NewDetector(rules []Rule) *Detector {
-	return &Detector{rules: rules, now: time.Now}
+	return &Detector{rules: rules, now: time.Now, announce: true}
+}
+
+func (d *Detector) Quiet() *Detector {
+	return &Detector{rules: d.rules, now: d.now, announce: false}
 }
 
 func (d *Detector) Detect(ctx context.Context, tx *sql.Tx, events []ingest.StoredEvent) error {
@@ -45,8 +49,8 @@ const upsertAlertSQL = `
 	INSERT INTO alerts (
 		id, dedup_key, rule_id, rule_version, title, severity, severity_id, group_key,
 		host, username, source_ip, process_name, agent_id,
-		window_start, first_seen, last_seen, event_count, created_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+		window_start, first_seen, last_seen, event_count, created_at, announce
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
 	ON CONFLICT(dedup_key) DO UPDATE SET
 		event_count = event_count + 1,
 		first_seen = MIN(first_seen, excluded.first_seen),
@@ -91,7 +95,7 @@ func (d *Detector) record(ctx context.Context, tx *sql.Tx, rule Rule, stored ing
 		id, dedup, rule.ID, rule.Version, rule.Title, rule.Severity, severityID, key,
 		nullText(group["host"]), nullText(group["user"]), nullText(group["source_ip"]),
 		nullText(group["process"]), nullText(group["agent_id"]),
-		window, at, at, d.now().UTC(),
+		window, at, at, d.now().UTC(), d.announce,
 	).Scan(&alertID)
 	if err != nil {
 		return fmt.Errorf("store alert: %w", err)
@@ -104,11 +108,11 @@ func (d *Detector) record(ctx context.Context, tx *sql.Tx, rule Rule, stored ing
 }
 
 func newAlertID() (string, error) {
-	raw := make([]byte, 6)
-	if _, err := rand.Read(raw); err != nil {
+	id, err := randid.Hex(6)
+	if err != nil {
 		return "", fmt.Errorf("make alert id: %w", err)
 	}
-	return hex.EncodeToString(raw), nil
+	return id, nil
 }
 
 func nullText(value string) sql.NullString {

@@ -130,10 +130,14 @@ var severityIDs = map[string]int{
 	"critical": logparse.SeverityCritical,
 }
 
-func (r Rule) SeverityID() (int, error) {
-	id, ok := severityIDs[r.Severity]
+func SeverityRank(name string) (int, error) {
+	id, ok := severityIDs[name]
 	if !ok {
-		return 0, fmt.Errorf("%w %q", ErrUnknownSeverity, r.Severity)
+		return 0, fmt.Errorf("%w %q", ErrUnknownSeverity, name)
 	}
 	return id, nil
+}
+
+func (r Rule) SeverityID() (int, error) {
+	return SeverityRank(r.Severity)
 }
