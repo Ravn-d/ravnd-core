@@ -1,0 +1,36 @@
+name: ravnd
+arch: "${GOARCH}"
+platform: linux
+version: "${VERSION}"
+section: admin
+priority: optional
+maintainer: "${RAVND_MAINTAINER}"
+vendor: Ravn-d
+homepage: https://github.com/Ravn-d/ravnd-core
+license: AGPL-3.0-only
+description: |
+  Self-hosted security log server.
+  ravnd receives authentication logs from ravnd agents, stores them in
+  SQLite, raises alerts on attacks such as SSH brute force, and lets you
+  search them from the command line or through MCP.
+contents:
+  - src: dist/.pkg/ravnd
+    dst: /usr/bin/ravnd
+    file_info:
+      mode: 0755
+  - src: packaging/ravnd.service
+    dst: /usr/lib/systemd/system/ravnd.service
+    file_info:
+      mode: 0644
+  - src: packaging/ravnd.sysusers
+    dst: /usr/lib/sysusers.d/ravnd.conf
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/licenses/ravnd/LICENSE
+    file_info:
+      mode: 0644
+scripts:
+  postinstall: packaging/scripts/server-postinstall.sh
+  preremove: packaging/scripts/server-preremove.sh
+  postremove: packaging/scripts/postremove.sh

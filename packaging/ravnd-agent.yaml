@@ -1,0 +1,35 @@
+name: ravnd-agent
+arch: "${GOARCH}"
+platform: linux
+version: "${VERSION}"
+section: admin
+priority: optional
+maintainer: "${RAVND_MAINTAINER}"
+vendor: Ravn-d
+homepage: https://github.com/Ravn-d/ravnd-core
+license: Apache-2.0
+description: |
+  Log agent for a ravnd server.
+  ravnd-agent reads the authentication log or the systemd journal of this
+  machine and sends new lines to your ravnd server over pinned TLS.
+contents:
+  - src: dist/.pkg/ravnd-agent
+    dst: /usr/bin/ravnd-agent
+    file_info:
+      mode: 0755
+  - src: dist/.pkg/ravnd-agent.service
+    dst: /usr/lib/systemd/system/ravnd-agent.service
+    file_info:
+      mode: 0644
+  - src: packaging/ravnd-agent.sysusers
+    dst: /usr/lib/sysusers.d/ravnd-agent.conf
+    file_info:
+      mode: 0644
+  - src: agents/linux/LICENSE
+    dst: /usr/share/licenses/ravnd-agent/LICENSE
+    file_info:
+      mode: 0644
+scripts:
+  postinstall: packaging/scripts/agent-postinstall.sh
+  preremove: packaging/scripts/agent-preremove.sh
+  postremove: packaging/scripts/postremove.sh
