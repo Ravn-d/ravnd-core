@@ -16,14 +16,18 @@ import (
 	"github.com/Ravn-d/ravnd-core/internal/agentauth"
 	"github.com/Ravn-d/ravnd-core/internal/detect"
 	"github.com/Ravn-d/ravnd-core/internal/ingest"
+	"github.com/Ravn-d/ravnd-core/internal/notify"
 	"github.com/Ravn-d/ravnd-core/pkg/storage/sqlite"
 )
 
+const defaultNotifyEvery = 5 * time.Second
+
 type AppConfig struct {
-	Port   int
-	Logger *log.Logger
-	TLS    *tls.Config
-	Rules  []detect.Rule
+	Port        int
+	Logger      *log.Logger
+	TLS         *tls.Config
+	Rules       []detect.Rule
+	NotifyEvery time.Duration
 }
 
 type App struct {
@@ -31,6 +35,8 @@ type App struct {
 	appConfig  AppConfig
 	logger     *log.Logger
 	httpServer *http.Server
+	stopNotify context.CancelFunc
+	notifyDone chan struct{}
 	mu         sync.Mutex
 	running    bool
 }
@@ -73,8 +79,24 @@ func (a *App) Start(ctx context.Context) error {
 		}
 	}()
 
+	a.startDispatcher(ctx)
 	a.running = true
 	return nil
+}
+
+func (a *App) startDispatcher(ctx context.Context) {
+	every := a.appConfig.NotifyEvery
+	if every <= 0 {
+		every = defaultNotifyEvery
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	a.stopNotify, a.notifyDone = cancel, done
+	dispatcher := notify.NewDispatcher(a.provider.GetDB(), a.logger)
+	go func() {
+		defer close(done)
+		dispatcher.Run(runCtx, every)
+	}()
 }
 
 func (a *App) Stop(ctx context.Context) error {
@@ -83,6 +105,11 @@ func (a *App) Stop(ctx context.Context) error {
 
 	if !a.running {
 		return nil
+	}
+
+	if a.stopNotify != nil {
+		a.stopNotify()
+		<-a.notifyDone
 	}
 
 	if a.httpServer != nil {
