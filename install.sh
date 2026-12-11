@@ -21,6 +21,8 @@ SERVER_HOST=""
 HOST_NOTE=""
 PORT_NOTE=""
 OWN_PORT=""
+KEEP="${RAVND_KEEP:-90d}"
+FRESH_SERVER="yes"
 SERVICE_PLAN="yes"
 JOIN_SERVER=""
 JOIN_CODE=""
@@ -149,6 +151,8 @@ Usage:
                              shows the settings first and waits for Enter.
   install.sh --yes           Do not ask. Use the settings that were found or given.
   install.sh --address NAME  The name or IP address that hosts use to reach this server.
+  install.sh --keep PERIOD   How long a new server keeps logs: for example 90d, 1y or forever.
+                             Default: 90d. An existing server keeps its own setting.
   install.sh --no-service    Install the ravnd program only.
   install.sh --no-enroll     Do not make a join code for a first host at the end.
   install.sh agent --server URL --join CODE --fingerprint FP
@@ -164,6 +168,7 @@ Settings (environment variables):
   RAVND_VERSION       Install this version, for example 0.1.0. Default: the latest release.
   RAVND_INSTALL_DIR   Where to put the program. Default: /usr/local/bin.
   RAVND_PORT          The port of the server service. Default: 8080, or the next free port.
+  RAVND_KEEP          The same as --keep.
   NO_COLOR            Set it to print without colors.
 
 The script checks the SHA-256 checksum of every file before it installs anything.
@@ -451,6 +456,38 @@ review_line() {
 	printf '    %s %s %s\n' "$1" "$(leader "$1")" "$2"
 }
 
+valid_keep() {
+	case "$1" in
+		forever) return 0 ;;
+		'' | *[!0-9dwy]* | [dwy]* | 0*) return 1 ;;
+		*[0-9]d | *[0-9]w | *[0-9]y) ;;
+		*) return 1 ;;
+	esac
+	case "${1%?}" in
+		*[!0-9]*) return 1 ;;
+	esac
+	return 0
+}
+
+keep_words() {
+	if [ "$KEEP" = forever ]; then
+		printf 'forever (nothing is deleted)'
+	else
+		printf '%s, then they are deleted' "$KEEP"
+	fi
+}
+
+change_keep() {
+	while :; do
+		ask "Keep logs for (for example 90d, 12w, 1y, or forever)" "$KEEP"
+		if valid_keep "$REPLY"; then
+			KEEP="$REPLY"
+			return
+		fi
+		printf '  A period is a number with d, w or y, or the word forever.\n'
+	done
+}
+
 show_review() {
 	printf '\n  Settings\n'
 	review_line "Version" "$VERSION"
@@ -465,6 +502,11 @@ show_review() {
 	review_line "Service" "yes, starts now and at every boot"
 	review_line "Port" "$PORT ($PORT_NOTE)"
 	review_line "Address for hosts" "$SERVER_HOST ($HOST_NOTE)"
+	if [ "$FRESH_SERVER" = yes ]; then
+		review_line "Keep logs for" "$(keep_words)"
+	else
+		review_line "Keep logs for" "as set on this server (see: sudo ravnd retention show)"
+	fi
 	review_line "Code for a first host" "$WANT_ENROLL"
 }
 
@@ -518,6 +560,8 @@ change_settings() {
 	change_address
 	ask_yes_no "Make a join code for a first host at the end" "$WANT_ENROLL"
 	WANT_ENROLL="$REPLY"
+	[ "$FRESH_SERVER" = yes ] || return 0
+	change_keep
 }
 
 plan_server() {
@@ -535,6 +579,10 @@ plan_server() {
 	elif [ "$WANT_SERVICE" = no ]; then
 		SERVICE_PLAN="no"
 		SERVICE_NOTE="--no-service was given"
+	fi
+	valid_keep "$KEEP" || fail "the period to keep logs must be a number with d, w or y, or forever, got: $KEEP"
+	if [ -f "$UNIT_DIR/ravnd.service" ] || [ -d "$DATA_DIR" ]; then
+		FRESH_SERVER="no"
 	fi
 	if [ "$SERVICE_POSSIBLE" = yes ]; then
 		choose_port
@@ -659,6 +707,17 @@ wait_for_server() {
 	return 1
 }
 
+set_retention() {
+	[ "$FRESH_SERVER" = yes ] || return 0
+	"$INSTALL_DIR/ravnd" --help 2>/dev/null | grep -q '^  retention ' || return 0
+	step "Keep logs for"
+	if as_root "$INSTALL_DIR/ravnd" retention set "$KEEP" >/dev/null 2>&1; then
+		ok "$KEEP"
+	else
+		ok "not set; run: sudo ravnd retention set $KEEP"
+	fi
+}
+
 save_server_host() {
 	if [ -z "$SERVER_HOST" ] || [ "$SERVER_HOST" = "$(hostname 2>/dev/null || echo localhost)" ]; then
 		as_root rm -f "$DATA_DIR/server-host"
@@ -701,6 +760,7 @@ setup_server_service() {
 		as_root journalctl -u ravnd --no-pager -n 20 >&2 || true
 		fail "the ravnd service did not answer on port $PORT. Its last log lines are above."
 	fi
+	set_retention
 	fingerprint="$(as_root "$INSTALL_DIR/ravnd" tls fingerprint)"
 	cat <<EOF
 $RULE
@@ -715,6 +775,7 @@ $RULE
     sudo ravnd agent enroll              add a host that sends logs
     sudo ravnd agent list                the hosts that send logs
     sudo ravnd notify add webhook        get a message for each new alert
+    sudo ravnd retention show            how long logs are kept, and the space they use
     systemctl status ravnd               is the server running
     journalctl -u ravnd                  the server log
 
@@ -986,12 +1047,13 @@ main() {
 			--no-enroll) WANT_ENROLL="no" ;;
 			-y | --yes) ASSUME_YES="yes" ;;
 			--purge) PURGE="yes" ;;
-			--server | --join | --fingerprint | --agent-id | --address)
+			--server | --join | --fingerprint | --agent-id | --address | --keep)
 				[ $# -ge 2 ] || fail "$1 needs a value. See: install.sh --help"
 				case "$1" in
 					--server) JOIN_SERVER="$2" ;;
 					--join) JOIN_CODE="$2" ;;
 					--fingerprint) JOIN_FINGERPRINT="$2" ;;
+					--keep) KEEP="$2" ;;
 					--address) SERVER_HOST="$(clean_address "$2")" || fail "--address must be a host name or an IP address, got: $2" ;;
 					*) JOIN_AGENT_ID="$2" ;;
 				esac
