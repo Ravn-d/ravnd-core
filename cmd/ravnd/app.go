@@ -17,17 +17,23 @@ import (
 	"github.com/Ravn-d/ravnd-core/internal/detect"
 	"github.com/Ravn-d/ravnd-core/internal/ingest"
 	"github.com/Ravn-d/ravnd-core/internal/notify"
+	"github.com/Ravn-d/ravnd-core/internal/periodic"
+	"github.com/Ravn-d/ravnd-core/internal/retention"
 	"github.com/Ravn-d/ravnd-core/pkg/storage/sqlite"
 )
 
-const defaultNotifyEvery = 5 * time.Second
+const (
+	defaultNotifyEvery    = 5 * time.Second
+	defaultRetentionEvery = time.Hour
+)
 
 type AppConfig struct {
-	Port        int
-	Logger      *log.Logger
-	TLS         *tls.Config
-	Rules       []detect.Rule
-	NotifyEvery time.Duration
+	Port           int
+	Logger         *log.Logger
+	TLS            *tls.Config
+	Rules          []detect.Rule
+	NotifyEvery    time.Duration
+	RetentionEvery time.Duration
 }
 
 type App struct {
@@ -35,8 +41,8 @@ type App struct {
 	appConfig  AppConfig
 	logger     *log.Logger
 	httpServer *http.Server
-	stopNotify context.CancelFunc
-	notifyDone chan struct{}
+	stopJobs   context.CancelFunc
+	jobsDone   sync.WaitGroup
 	mu         sync.Mutex
 	running    bool
 }
@@ -79,24 +85,48 @@ func (a *App) Start(ctx context.Context) error {
 		}
 	}()
 
-	a.startDispatcher(ctx)
+	a.startJobs(ctx)
 	a.running = true
 	return nil
 }
 
-func (a *App) startDispatcher(ctx context.Context) {
-	every := a.appConfig.NotifyEvery
-	if every <= 0 {
-		every = defaultNotifyEvery
+func orDefault(given, fallback time.Duration) time.Duration {
+	if given <= 0 {
+		return fallback
 	}
-	runCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	a.stopNotify, a.notifyDone = cancel, done
+	return given
+}
+
+func (a *App) jobs() []periodic.Job {
 	dispatcher := notify.NewDispatcher(a.provider.GetDB(), a.logger)
-	go func() {
-		defer close(done)
-		dispatcher.Run(runCtx, every)
-	}()
+	keeper := retention.NewStore(a.provider.GetDB())
+	return []periodic.Job{
+		{
+			Name: "notify", Every: orDefault(a.appConfig.NotifyEvery, defaultNotifyEvery),
+			Logger: a.logger, Do: dispatcher.Tick,
+		},
+		{
+			Name: "retention", Every: orDefault(a.appConfig.RetentionEvery, defaultRetentionEvery), RunAtStart: true,
+			Logger: a.logger, Do: func(ctx context.Context) error { return a.deleteOldLogs(ctx, keeper) },
+		},
+	}
+}
+
+func (a *App) deleteOldLogs(ctx context.Context, keeper *retention.Store) error {
+	result, err := keeper.Prune(ctx)
+	if result.Deleted > 0 {
+		a.logger.Printf("retention: deleted %d logs stored before %s (logs are kept for %s)",
+			result.Deleted, result.Cutoff.Format(time.RFC3339), result.Policy)
+	}
+	return err
+}
+
+func (a *App) startJobs(ctx context.Context) {
+	runCtx, cancel := context.WithCancel(ctx)
+	a.stopJobs = cancel
+	for _, job := range a.jobs() {
+		a.jobsDone.Go(func() { periodic.Run(runCtx, job) })
+	}
 }
 
 func (a *App) Stop(ctx context.Context) error {
@@ -107,9 +137,9 @@ func (a *App) Stop(ctx context.Context) error {
 		return nil
 	}
 
-	if a.stopNotify != nil {
-		a.stopNotify()
-		<-a.notifyDone
+	if a.stopJobs != nil {
+		a.stopJobs()
+		a.jobsDone.Wait()
 	}
 
 	if a.httpServer != nil {

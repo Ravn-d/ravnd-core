@@ -49,27 +49,6 @@ func (d *Dispatcher) WithSenders(senders func(Channel) (Sender, error)) *Dispatc
 	return &clone
 }
 
-func (d *Dispatcher) Run(ctx context.Context, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	last := ""
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		problem := ""
-		if err := d.Tick(ctx); err != nil && ctx.Err() == nil {
-			problem = err.Error()
-		}
-		if problem != "" && problem != last {
-			d.logger.Printf("notify: %s", problem)
-		}
-		last = problem
-	}
-}
-
 func (d *Dispatcher) Tick(ctx context.Context) error {
 	channels, err := d.store.Channels(ctx)
 	if err != nil {
