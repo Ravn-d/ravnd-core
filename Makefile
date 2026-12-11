@@ -1,6 +1,6 @@
 # ravnd-core: Build and development targets
 
-.PHONY: all check fmt lint test test-integration vuln build build-node build-agent dist test-mcp \
+.PHONY: all check fmt lint test test-integration vuln build build-node build-agent dist packages test-mcp \
        test-coverage test-coverage-func clean
 
 VERSION ?= 0.1.0
@@ -25,6 +25,7 @@ fmt:
 
 lint:
 	@sh -n install.sh
+	@set -e; for s in packaging/scripts/*.sh; do sh -n $$s; done
 	@set -e; for m in $(GO_MODULES); do \
 		echo "lint $$m"; \
 		(cd $$m && go vet ./... && golangci-lint run --config $(CURDIR)/.golangci.yml ./...); \
@@ -75,6 +76,23 @@ dist:
 	done
 	@cp agents/linux/ravnd-agent.service dist/
 	@cd dist && sha256sum * > SHA256SUMS
+
+PKG_ARCHES = amd64 arm64
+PKG_MAINTAINER ?= Ravn-d <https://github.com/Ravn-d/ravnd-core>
+
+packages:
+	@command -v nfpm >/dev/null || { echo "nfpm is not installed: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1"; exit 1; }
+	@test -f dist/ravnd_$(VERSION)_linux_amd64 || { echo "run 'make dist VERSION=$(VERSION)' first"; exit 1; }
+	@mkdir -p dist/.pkg
+	@sed 's|/usr/local/bin/|/usr/bin/|' agents/linux/ravnd-agent.service > dist/.pkg/ravnd-agent.service
+	@set -e; for arch in $(PKG_ARCHES); do for kind in rpm deb; do for pkg in ravnd ravnd-agent; do \
+		echo "$$pkg $$kind $$arch"; \
+		cp dist/$${pkg}_$(VERSION)_linux_$$arch dist/.pkg/$$pkg; \
+		VERSION=$(VERSION) GOARCH=$$arch RAVND_MAINTAINER="$(PKG_MAINTAINER)" \
+			nfpm package -f packaging/$$pkg.yaml -p $$kind -t dist/ >/dev/null; \
+	done; done; done
+	@rm -rf dist/.pkg
+	@cd dist && rm -f SHA256SUMS && sha256sum * > SHA256SUMS
 
 test-mcp:
 	go test -v -timeout $(TEST_TIMEOUT) ./pkg/mcp/... ./pkg/storage/sqlite/...
