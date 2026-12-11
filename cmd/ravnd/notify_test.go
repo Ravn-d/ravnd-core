@@ -1,12 +1,15 @@
 package main
 
 import (
+	"encoding/base64"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +18,7 @@ import (
 	"github.com/Ravn-d/ravnd-core/internal/detect"
 	"github.com/Ravn-d/ravnd-core/internal/ingest"
 	"github.com/Ravn-d/ravnd-core/internal/logparse"
+	"github.com/Ravn-d/ravnd-core/internal/smtptest"
 	"github.com/Ravn-d/ravnd-core/rules"
 )
 
@@ -54,6 +58,8 @@ func notifySetup(t *testing.T) {
 		dbPath = previous
 		outputFormat = "json"
 		notifyURL, notifyFormat, notifyMinSeverity, notifyNoLogLines = "", "json", "medium", false
+		notifyTo, notifyFrom, notifySMTPHost, notifySMTPPort = nil, "", "", 587
+		notifySMTPSecurity, notifySMTPUser, notifySMTPPasswordFile = "starttls", "", ""
 		rootCmd.SetIn(nil)
 		rootCmd.SetArgs(nil)
 	})
@@ -201,5 +207,94 @@ func TestRunningServerDeliversANewAlert(t *testing.T) {
 	got := h.received()
 	if len(got) != 1 || !strings.Contains(got[0], "sudo-not-in-sudoers") || !strings.Contains(got[0], "NOT in sudoers") {
 		t.Fatalf("the running server must send the alert once, got %q", got)
+	}
+}
+
+func startMailServer(t *testing.T) *smtptest.Server {
+	t.Helper()
+	server, err := smtptest.Start(smtptest.Options{OfferAuth: true})
+	if err != nil {
+		t.Fatalf("start mail server: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := server.Close(); err != nil {
+			t.Errorf("close mail server: %v", err)
+		}
+	})
+	return server
+}
+
+func emailArgs(server *smtptest.Server, extra ...string) []string {
+	return append([]string{
+		"add", "email", "--to", "admin@example.lan", "--from", "ravnd@server.example.lan",
+		"--smtp-host", server.Host(), "--smtp-port", strconv.Itoa(server.Port()), "--smtp-security", "none",
+	}, extra...)
+}
+
+func TestNotifyAddEmailWithAPasswordFile(t *testing.T) {
+	notifySetup(t)
+	server := startMailServer(t)
+	passwordFile := filepath.Join(t.TempDir(), "smtp-password")
+	if err := os.WriteFile(passwordFile, []byte("s3cret-pass\n"), 0o600); err != nil {
+		t.Fatalf("write password file: %v", err)
+	}
+
+	added, err := runNotify(t, "", emailArgs(server, "--smtp-user", "ravnd", "--smtp-password-file", passwordFile, "--to", "oncall@example.lan")...)
+	if err != nil {
+		t.Fatalf("add email: %v\n%s", err, added)
+	}
+	id := channelID.FindString(added)
+	if id == "" || strings.Contains(added, "s3cret-pass") {
+		t.Fatalf("add must print the id and never the password:\n%s", added)
+	}
+
+	for _, format := range []string{"table", "json"} {
+		list, err := runNotify(t, "", "list", "-o", format)
+		if err != nil || !strings.Contains(list, "admin@example.lan") || !strings.Contains(list, "email") || strings.Contains(list, "s3cret-pass") {
+			t.Fatalf("list -o %s must show the recipient and never the password, got %v:\n%s", format, err, list)
+		}
+	}
+
+	if out, err := runNotify(t, "", "test", id); err != nil {
+		t.Fatalf("test: %v\n%s", err, out)
+	}
+	mails := server.Mails()
+	if len(mails) != 1 || len(mails[0].To) != 2 || mails[0].Auth == "" || !strings.Contains(mails[0].Data, "Test message from ravnd") {
+		t.Fatalf("the mail server must get one test mail for both recipients, with a login, got %+v", mails)
+	}
+}
+
+func TestNotifyAddEmailReadsThePasswordFromInput(t *testing.T) {
+	notifySetup(t)
+	server := startMailServer(t)
+	out, err := runNotify(t, "typed-pass\n", emailArgs(server, "--smtp-user", "ravnd")...)
+	if err != nil {
+		t.Fatalf("add email: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "typed-pass") {
+		t.Fatalf("the password must not be repeated:\n%s", out)
+	}
+	if _, err := runNotify(t, "", "test", channelID.FindString(out)); err != nil {
+		t.Fatalf("test: %v", err)
+	}
+	creds, err := base64.StdEncoding.DecodeString(server.Mails()[0].Auth)
+	if err != nil || !strings.HasSuffix(string(creds), "\x00typed-pass") {
+		t.Fatalf("the typed password must be the one that is used, got %q (%v)", creds, err)
+	}
+}
+
+func TestNotifyAddEmailRefusesBadSettings(t *testing.T) {
+	notifySetup(t)
+	server := startMailServer(t)
+	for name, args := range map[string][]string{
+		"no password for the user": emailArgs(server, "--smtp-user", "ravnd"),
+		"missing password file":    emailArgs(server, "--smtp-user", "ravnd", "--smtp-password-file", "/nonexistent/ravnd/password"),
+		"no encryption far away":   {"add", "email", "--to", "a@example.lan", "--from", "r@example.lan", "--smtp-host", "smtp.example.com", "--smtp-security", "none"},
+		"no recipient":             {"add", "email", "--from", "r@example.lan", "--smtp-host", server.Host(), "--smtp-security", "none"},
+	} {
+		if out, err := runNotify(t, "", args...); err == nil {
+			t.Errorf("%s must be refused:\n%s", name, out)
+		}
+		notifyTo, notifySMTPUser, notifySMTPPasswordFile = nil, "", ""
 	}
 }

@@ -12,7 +12,7 @@ func TestCommandTreeIsWired(t *testing.T) {
 		{"tls", "fingerprint"}, {"mcp", "setup"}, {"mcp", "start"}, {"mcp", "status"},
 		{"rules", "list"}, {"rules", "validate"}, {"rules", "test"}, {"rules", "run"},
 		{"alerts", "list"}, {"alerts", "show"}, {"alerts", "ack"},
-		{"notify", "add", "webhook"}, {"notify", "list"}, {"notify", "test"}, {"notify", "remove"},
+		{"notify", "add", "webhook"}, {"notify", "add", "email"}, {"notify", "list"}, {"notify", "test"}, {"notify", "remove"},
 	} {
 		cmd, rest, err := rootCmd.Find(path)
 		if err != nil || len(rest) != 0 || cmd == rootCmd {

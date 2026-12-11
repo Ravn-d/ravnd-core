@@ -1,12 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -20,19 +17,12 @@ import (
 
 const notifyTestTimeout = 30 * time.Second
 
-var (
-	notifyURL         string
-	notifyFormat      string
-	notifyMinSeverity string
-	notifyNoLogLines  bool
-)
-
 var notifyCmd = &cobra.Command{
 	Use:   "notify",
 	Short: "Choose where ravnd sends new alerts",
 	Long: `A channel is one place that gets a message when a detection rule raises a
-new alert. One incident is one message: later events of the same incident do
-not send again.
+new alert: a web address or a mail address. One incident is one message:
+later events of the same incident do not send again.
 
 Alerts that were raised before a channel was added, and alerts found by
 'ravnd rules run', are not sent. The running server picks up a new channel
@@ -42,26 +32,6 @@ within a few seconds; it does not need a restart.`,
 var notifyAddCmd = &cobra.Command{
 	Use:   "add",
 	Short: "Add a place that gets new alerts",
-}
-
-var notifyAddWebhookCmd = &cobra.Command{
-	Use:   "webhook",
-	Short: "Send new alerts to a web address (ntfy, Slack, Discord, your own service)",
-	Long: `ravnd sends an HTTP POST to the address for each new alert.
-
-Formats:
-  json   the alert as a JSON object, with a ready-made "text" field
-  text   plain text with a Title header; this is what ntfy expects
-  slack  {"text": "..."}; for Slack, and for Discord with /slack at the end
-         of the webhook address
-
-The address is often a secret. Leave out --url and the command asks for it,
-so that it does not end up in the shell history or in the login log.`,
-	Example: `  sudo ravnd notify add webhook --format text
-  sudo ravnd notify add webhook --url https://ntfy.example.lan/alerts --format text
-  sudo ravnd notify add webhook --format slack --min-severity high`,
-	Args: cobra.NoArgs,
-	RunE: runNotifyAddWebhook,
 }
 
 var notifyListCmd = &cobra.Command{
@@ -86,12 +56,6 @@ var notifyRemoveCmd = &cobra.Command{
 }
 
 func init() {
-	flags := notifyAddWebhookCmd.Flags()
-	flags.StringVar(&notifyURL, "url", "", "the web address; leave it out to be asked for it")
-	flags.StringVar(&notifyFormat, "format", notify.FormatJSON, "json, text or slack")
-	flags.StringVar(&notifyMinSeverity, "min-severity", "medium", "send alerts of this severity and higher: info, low, medium, high or critical")
-	flags.BoolVar(&notifyNoLogLines, "no-log-lines", false, "do not put log lines into the messages")
-	notifyAddCmd.AddCommand(notifyAddWebhookCmd)
 	notifyCmd.AddCommand(notifyAddCmd, notifyListCmd, notifyTestCmd, notifyRemoveCmd)
 	rootCmd.AddCommand(notifyCmd)
 }
@@ -105,48 +69,6 @@ func openNotifyStore(ctx context.Context) (*sqlite.SQLiteProvider, *notify.Store
 		return nil, nil, errors.Join(fmt.Errorf("migrate database: %w", err), provider.Close())
 	}
 	return provider, notify.NewStore(provider.GetDB()), nil
-}
-
-func askForAddress(in io.Reader, w *textout.Writer) (string, error) {
-	w.Printf("Address of the webhook: ")
-	line, err := bufio.NewReader(in).ReadString('\n')
-	address := strings.TrimSpace(line)
-	if address == "" {
-		if err != nil && !errors.Is(err, io.EOF) {
-			return "", fmt.Errorf("read the address: %w", err)
-		}
-		return "", errors.New("no address was given: use --url, or type it when the command asks")
-	}
-	w.Println("")
-	return address, nil
-}
-
-func runNotifyAddWebhook(cmd *cobra.Command, _ []string) (err error) {
-	w := textout.New(cmd.OutOrStdout())
-	defer closer.JoinFunc(&err, w.Close, "output")
-	address := notifyURL
-	if address == "" {
-		if address, err = askForAddress(cmd.InOrStdin(), w); err != nil {
-			return err
-		}
-	}
-	provider, store, err := openNotifyStore(cmd.Context())
-	if err != nil {
-		return err
-	}
-	defer closer.Join(&err, provider, "database")
-
-	channel, err := store.Add(cmd.Context(), notify.Channel{
-		Kind:        notify.KindWebhook,
-		MinSeverity: notifyMinSeverity,
-		Webhook:     notify.WebhookSettings{URL: address, Format: notifyFormat, HideLogLines: notifyNoLogLines},
-	})
-	if err != nil {
-		return err
-	}
-	w.Printf("Added channel %s: new alerts of severity %s and higher go to %s.\n", channel.ID, channel.MinSeverity, channel.Target())
-	w.Printf("Check that it works: sudo ravnd notify test %s\n", channel.ID)
-	return nil
 }
 
 type channelRow struct {
@@ -194,7 +116,7 @@ func runNotifyList(cmd *cobra.Command, _ []string) (err error) {
 	}
 	if len(rows) == 0 {
 		w := textout.New(cmd.OutOrStdout())
-		w.Println("No channels yet: alerts are not sent anywhere. Add one with: sudo ravnd notify add webhook")
+		w.Println("No channels yet: alerts are not sent anywhere. Add one with: sudo ravnd notify add webhook (or: add email)")
 		return w.Close()
 	}
 	tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
