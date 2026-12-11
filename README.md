@@ -117,6 +117,7 @@ sh install.sh
 |---|---|
 | `--yes` | Do not ask. Use the settings that were found or given. This is also what happens when there is no terminal. |
 | `--address NAME` | The name or IP address that hosts use to reach the server. |
+| `--keep PERIOD` | How long a new server keeps logs, for example `90d`, `1y` or `forever` (default `90d`). |
 | `--no-service` | Install the server program only. Do not create a service. |
 | `--no-enroll` | Do not make a join code for a first host at the end. |
 | `agent` | Install the agent only. It does not start until it is connected. |
@@ -475,6 +476,27 @@ log lines. ravnd refuses a rule without them, and a misspelled key is an error.
 ravnd rules validate --rules-dir /etc/ravnd/rules   # is every rule well formed?
 ravnd rules test --rules-dir /etc/ravnd/rules       # does every rule pass its own tests?
 ```
+
+## Keep logs for a set time
+
+ravnd keeps every log until you set a period. The install script sets 90 days on a new
+server and shows that in its settings, where you can change it.
+
+```bash
+sudo ravnd retention show          # the period, the database size, its growth, free disk space
+sudo ravnd retention set 90d       # also 12w, 1y, or forever
+sudo ravnd retention run           # delete what is too old now, without waiting
+```
+
+- With a period, the running server deletes older logs at start and then every hour.
+- The age of a log counts from when ravnd stored it, not from the time written in the log.
+  A host with a wrong clock cannot make its logs look old.
+- Alerts are kept. An alert whose log lines were deleted still shows what happened, when
+  and where; `ravnd alerts show` says that its lines are no longer stored.
+- Deleting logs does not make the database file smaller. The space is used again for new
+  logs.
+- An update never deletes logs by itself: a server that had no period keeps everything
+  until you set one.
 
 ## Use with an AI assistant (MCP)
 
