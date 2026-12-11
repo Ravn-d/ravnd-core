@@ -78,7 +78,7 @@ dist:
 	@cd dist && sha256sum * > SHA256SUMS
 
 PKG_ARCHES = amd64 arm64
-PKG_MAINTAINER ?= Ravn-d <https://github.com/Ravn-d/ravnd-core>
+PKG_MAINTAINER ?= Ravn-d <packages@ravnd.ai>
 
 packages:
 	@command -v nfpm >/dev/null || { echo "nfpm is not installed: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1"; exit 1; }
