@@ -13,8 +13,11 @@ func SenderFor(channel Channel) (Sender, error) {
 	if err := channel.validate(); err != nil {
 		return nil, err
 	}
-	if channel.Kind != KindWebhook {
-		return nil, fmt.Errorf("%w: unknown kind %q", ErrBadChannel, channel.Kind)
+	switch channel.Kind {
+	case KindWebhook:
+		return newWebhookSender(channel.Webhook), nil
+	case KindEmail:
+		return newEmailSender(channel.Email), nil
 	}
-	return newWebhookSender(channel.Webhook), nil
+	return nil, fmt.Errorf("%w: unknown kind %q", ErrBadChannel, channel.Kind)
 }

@@ -16,9 +16,41 @@ import (
 )
 
 const (
+	FormatJSON  = "json"
+	FormatText  = "text"
+	FormatSlack = "slack"
+)
+
+const (
 	webhookTimeout = 15 * time.Second
 	replyLimit     = 512
 )
+
+type WebhookSettings struct {
+	URL          string `json:"url"`
+	Format       string `json:"format"`
+	HideLogLines bool   `json:"hide_log_lines,omitempty"`
+}
+
+func (w WebhookSettings) validate() error {
+	u, err := url.Parse(w.URL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return fmt.Errorf("%w: the address must start with https:// or http://", ErrBadChannel)
+	}
+	switch w.Format {
+	case FormatJSON, FormatText, FormatSlack:
+		return nil
+	}
+	return fmt.Errorf("%w: format %q must be %s, %s or %s", ErrBadChannel, w.Format, FormatJSON, FormatText, FormatSlack)
+}
+
+func hostOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return "an address that cannot be read"
+	}
+	return u.Scheme + "://" + u.Host
+}
 
 type webhookSender struct {
 	settings WebhookSettings

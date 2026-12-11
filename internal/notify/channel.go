@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"time"
 
 	"github.com/Ravn-d/ravnd-core/internal/detect"
@@ -12,12 +11,9 @@ import (
 
 type Kind string
 
-const KindWebhook Kind = "webhook"
-
 const (
-	FormatJSON  = "json"
-	FormatText  = "text"
-	FormatSlack = "slack"
+	KindWebhook Kind = "webhook"
+	KindEmail   Kind = "email"
 )
 
 var (
@@ -25,59 +21,54 @@ var (
 	ErrNoSuchChannel = errors.New("there is no channel with this id")
 )
 
-type WebhookSettings struct {
-	URL          string `json:"url"`
-	Format       string `json:"format"`
-	HideLogLines bool   `json:"hide_log_lines,omitempty"`
-}
-
 type Channel struct {
 	ID          string
 	Kind        Kind
 	MinSeverity string
 	CreatedAt   time.Time
 	Webhook     WebhookSettings
+	Email       EmailSettings
 }
 
 func (c Channel) Target() string {
-	if c.Kind != KindWebhook {
-		return string(c.Kind)
+	switch c.Kind {
+	case KindWebhook:
+		return hostOf(c.Webhook.URL)
+	case KindEmail:
+		return c.Email.target()
 	}
-	return hostOf(c.Webhook.URL)
-}
-
-func hostOf(address string) string {
-	u, err := url.Parse(address)
-	if err != nil || u.Host == "" {
-		return "an address that cannot be read"
-	}
-	return u.Scheme + "://" + u.Host
+	return string(c.Kind)
 }
 
 func (c Channel) validate() error {
 	if _, err := detect.SeverityRank(c.MinSeverity); err != nil {
 		return fmt.Errorf("%w: minimum severity %q must be info, low, medium, high or critical", ErrBadChannel, c.MinSeverity)
 	}
-	if c.Kind != KindWebhook {
-		return fmt.Errorf("%w: unknown kind %q", ErrBadChannel, c.Kind)
+	switch c.Kind {
+	case KindWebhook:
+		return c.Webhook.validate()
+	case KindEmail:
+		return c.Email.validate()
 	}
-	return c.Webhook.validate()
+	return fmt.Errorf("%w: unknown kind %q", ErrBadChannel, c.Kind)
 }
 
-func (w WebhookSettings) validate() error {
-	u, err := url.Parse(w.URL)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return fmt.Errorf("%w: the address must start with https:// or http://", ErrBadChannel)
+func (c Channel) kindSettings() (any, error) {
+	switch c.Kind {
+	case KindWebhook:
+		return c.Webhook, nil
+	case KindEmail:
+		return c.Email, nil
 	}
-	switch w.Format {
-	case FormatJSON, FormatText, FormatSlack:
-		return nil
-	}
-	return fmt.Errorf("%w: format %q must be %s, %s or %s", ErrBadChannel, w.Format, FormatJSON, FormatText, FormatSlack)
+	return nil, fmt.Errorf("%w: unknown kind %q", ErrBadChannel, c.Kind)
 }
 
 func (c Channel) encodeSettings() (string, error) {
-	data, err := json.Marshal(c.Webhook)
+	settings, err := c.kindSettings()
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(settings)
 	if err != nil {
 		return "", fmt.Errorf("encode channel settings: %w", err)
 	}
@@ -85,7 +76,16 @@ func (c Channel) encodeSettings() (string, error) {
 }
 
 func (c *Channel) decodeSettings(raw string) error {
-	if err := json.Unmarshal([]byte(raw), &c.Webhook); err != nil {
+	var target any
+	switch c.Kind {
+	case KindWebhook:
+		target = &c.Webhook
+	case KindEmail:
+		target = &c.Email
+	default:
+		return fmt.Errorf("channel %s has the unknown kind %q", c.ID, c.Kind)
+	}
+	if err := json.Unmarshal([]byte(raw), target); err != nil {
 		return fmt.Errorf("read the settings of channel %s: %w", c.ID, err)
 	}
 	return nil
