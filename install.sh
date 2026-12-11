@@ -709,13 +709,43 @@ wait_for_server() {
 
 set_retention() {
 	[ "$FRESH_SERVER" = yes ] || return 0
-	"$INSTALL_DIR/ravnd" --help 2>/dev/null | grep -q '^  retention ' || return 0
+	has_command retention || return 0
 	step "Keep logs for"
 	if as_root "$INSTALL_DIR/ravnd" retention set "$KEEP" >/dev/null 2>&1; then
 		ok "$KEEP"
 	else
 		ok "not set; run: sudo ravnd retention set $KEEP"
 	fi
+}
+
+has_command() {
+	if [ $# -eq 1 ]; then
+		"$INSTALL_DIR/ravnd" --help 2>/dev/null | grep -q "^  $1 "
+	else
+		"$INSTALL_DIR/ravnd" "$1" --help 2>/dev/null | grep -q "^  $2 "
+	fi
+}
+
+command_line() {
+	printf '    %-37s%s\n' "$1" "$2"
+}
+
+server_commands() {
+	command_line "sudo ravnd alerts list" "what the detection rules found"
+	if has_command agent enroll; then
+		command_line "sudo ravnd agent enroll" "add a host that sends logs"
+		command_line "sudo ravnd agent list" "the hosts that send logs"
+	else
+		command_line "sudo ravnd agent token create NAME" "make a token for a host that sends logs"
+	fi
+	if has_command notify; then
+		command_line "sudo ravnd notify add webhook" "get a message for each new alert"
+	fi
+	if has_command retention; then
+		command_line "sudo ravnd retention show" "how long logs are kept, and the space they use"
+	fi
+	command_line "systemctl status ravnd" "is the server running"
+	command_line "journalctl -u ravnd" "the server log"
 }
 
 save_server_host() {
@@ -771,13 +801,7 @@ $RULE
     Data         $DATA_DIR
 
   Use sudo for ravnd commands on this machine:
-    sudo ravnd alerts list               what the detection rules found
-    sudo ravnd agent enroll              add a host that sends logs
-    sudo ravnd agent list                the hosts that send logs
-    sudo ravnd notify add webhook        get a message for each new alert
-    sudo ravnd retention show            how long logs are kept, and the space they use
-    systemctl status ravnd               is the server running
-    journalctl -u ravnd                  the server log
+$(server_commands)
 
   Hosts that send logs must be able to reach port $PORT of this machine.
   Documentation: https://github.com/$REPO#readme
@@ -788,7 +812,7 @@ EOF
 
 first_host() {
 	[ "$WANT_ENROLL" = yes ] || return 0
-	"$INSTALL_DIR/ravnd" agent --help 2>/dev/null | grep -q '^  enroll ' || return 0
+	has_command agent enroll || return 0
 	as_root "$INSTALL_DIR/ravnd" agent enroll --url "https://${SERVER_HOST:-localhost}:$PORT" > "$WORK/enroll.out" 2>/dev/null || return 0
 	printf '%s\n  Add your first host\n\n' "$RULE"
 	sed 's/^./  &/' "$WORK/enroll.out"
