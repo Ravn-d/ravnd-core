@@ -59,6 +59,7 @@ func loadFile(fsys fs.FS, name, source string) (Rule, error) {
 		return Rule{}, fmt.Errorf("parse: %w", err)
 	}
 	rule.Source = source
+	rule.File = name
 	if err := rule.Validate(); err != nil {
 		return Rule{}, err
 	}

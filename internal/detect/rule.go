@@ -30,6 +30,7 @@ type Rule struct {
 	Threshold   *Threshold `yaml:"threshold"`
 	Tests       Tests      `yaml:"tests"`
 	Source      string     `yaml:"-"`
+	File        string     `yaml:"-"`
 }
 
 type Match struct {
