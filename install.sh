@@ -656,6 +656,7 @@ Wants=network-online.target
 
 [Service]
 ExecStart=$INSTALL_DIR/ravnd --db-path $DATA_DIR/ravnd.db start --port $PORT
+ExecReload=/bin/kill -HUP \$MAINPID
 WorkingDirectory=$DATA_DIR
 Restart=on-failure
 RestartSec=5
