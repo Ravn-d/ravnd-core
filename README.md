@@ -425,12 +425,20 @@ one time.
 
 ### Write your own rules
 
-A rule is one YAML file. Put your rules in a directory and give it to the server. A rule in
-that directory replaces the built-in rule that has the same `id`.
+A rule is one YAML file. Put your rules in the `rules` folder next to the database; on an
+installed server that is `/var/lib/ravnd/rules`. A rule there replaces the built-in rule
+that has the same `id`. To use another folder, start the server with `--rules-dir`.
 
 ```bash
-ravnd start --rules-dir /etc/ravnd/rules
+sudo -u ravnd mkdir -p /var/lib/ravnd/rules
+sudo -u ravnd cp my-rule.yaml /var/lib/ravnd/rules/
+sudo ravnd rules test            # check every rule against its own example lines
+sudo ravnd rules reload          # the running server starts using them, without a restart
 ```
+
+A reload is all or nothing. The server validates every rule and runs every rule's tests
+first. If anything fails, it keeps the rules it had, and `ravnd rules reload` prints what
+is wrong. `sudo systemctl reload ravnd` does the same.
 
 ```yaml
 id: ssh-brute-force
