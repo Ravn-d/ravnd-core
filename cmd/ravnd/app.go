@@ -34,12 +34,16 @@ type AppConfig struct {
 	Rules          []detect.Rule
 	NotifyEvery    time.Duration
 	RetentionEvery time.Duration
+	LoadRules      func() ([]detect.Rule, error)
 }
 
 type App struct {
 	provider   *sqlite.SQLiteProvider
 	appConfig  AppConfig
 	logger     *log.Logger
+	detector   *detect.Detector
+	statusMu   sync.Mutex
+	status     rulesStatus
 	httpServer *http.Server
 	stopJobs   context.CancelFunc
 	jobsDone   sync.WaitGroup
@@ -52,7 +56,10 @@ func NewApp(provider *sqlite.SQLiteProvider, appCfg AppConfig) *App {
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
 	}
-	return &App{provider: provider, appConfig: appCfg, logger: logger}
+	return &App{
+		provider: provider, appConfig: appCfg, logger: logger, detector: detect.NewDetector(appCfg.Rules),
+		status: rulesStatus{At: time.Now().UTC(), Rules: len(appCfg.Rules)},
+	}
 }
 
 func (a *App) Start(ctx context.Context) error {
@@ -171,7 +178,7 @@ func (a *App) setupRoutes(mux *http.ServeMux) {
 	})
 
 	tokens := agentauth.NewStore(a.provider.GetDB())
-	store := ingest.NewSQLiteStore(a.provider.GetDB()).WithDetector(detect.NewDetector(a.appConfig.Rules))
+	store := ingest.NewSQLiteStore(a.provider.GetDB()).WithDetector(a.detector)
 	mux.Handle("POST /api/v1/logs/ingest", agentauth.Require(tokens, a.logger, ingest.NewHandler(store, a.logger)))
 	mux.Handle("GET /api/v1/status", agentauth.Require(tokens, a.logger, http.HandlerFunc(a.handleStatus)))
 }
@@ -200,4 +207,43 @@ func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.writeJSON(w, string(body))
+}
+
+var errNoRuleLoader = errors.New("this server was started without a way to load its rules again")
+
+func (a *App) ReloadRules(ctx context.Context) (int, error) {
+	count, err := a.swapRules(ctx)
+	status := rulesStatus{At: time.Now().UTC(), Rules: count}
+	if err != nil {
+		status.Error = err.Error()
+		a.logger.Printf("rules: reload failed, the server keeps its %d rules: %v", count, err)
+	} else {
+		a.logger.Printf("rules: reloaded, %d rules are in use", count)
+	}
+	a.statusMu.Lock()
+	a.status = status
+	a.statusMu.Unlock()
+	return count, err
+}
+
+func (a *App) swapRules(ctx context.Context) (int, error) {
+	current := len(a.detector.Rules())
+	if a.appConfig.LoadRules == nil {
+		return current, errNoRuleLoader
+	}
+	loaded, err := a.appConfig.LoadRules()
+	if err != nil {
+		return current, err
+	}
+	if err := detect.CheckAll(ctx, loaded); err != nil {
+		return current, err
+	}
+	a.detector.SetRules(loaded)
+	return len(loaded), nil
+}
+
+func (a *App) RulesStatus() rulesStatus {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	return a.status
 }
