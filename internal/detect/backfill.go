@@ -71,3 +71,29 @@ func storedEvents(ctx context.Context, tx *sql.Tx, since time.Time, offset int) 
 	}
 	return events, nil
 }
+
+func CountMatches(ctx context.Context, db *sql.DB, rules []Rule, since time.Time) (matches map[string]int, examined int, err error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, 0, fmt.Errorf("begin read: %w", err)
+	}
+	defer closer.JoinFunc(&err, tx.Rollback, "read transaction")
+	matches = make(map[string]int, len(rules))
+	for offset := 0; ; offset += backfillPage {
+		page, err := storedEvents(ctx, tx, since, offset)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, rule := range rules {
+			for _, stored := range page {
+				if rule.Matches(stored.Event) {
+					matches[rule.ID]++
+				}
+			}
+		}
+		examined += len(page)
+		if len(page) < backfillPage {
+			return matches, examined, nil
+		}
+	}
+}

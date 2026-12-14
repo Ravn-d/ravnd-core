@@ -8,10 +8,27 @@ import (
 )
 
 func (r Rule) Matches(ev logparse.Event) bool {
-	if !r.Match.matches(ev) {
+	if !r.Match.matches(ev) || anyBlock(r.NoneOf, ev) {
+		return false
+	}
+	for _, block := range r.AllOf {
+		if !block.matches(ev) {
+			return false
+		}
+	}
+	if len(r.AnyOf) > 0 && !anyBlock(r.AnyOf, ev) {
 		return false
 	}
 	return r.Not.IsEmpty() || !r.Not.matches(ev)
+}
+
+func anyBlock(blocks []Match, ev logparse.Event) bool {
+	for _, block := range blocks {
+		if block.matches(ev) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m Match) matches(ev logparse.Event) bool {

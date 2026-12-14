@@ -22,10 +22,16 @@ type Rule struct {
 	Version     int        `yaml:"version"`
 	Title       string     `yaml:"title"`
 	Description string     `yaml:"description"`
+	Origin      string     `yaml:"origin"`
+	Author      string     `yaml:"author"`
+	Reference   string     `yaml:"reference"`
 	Severity    string     `yaml:"severity"`
 	Kind        Kind       `yaml:"kind"`
 	Match       Match      `yaml:"match"`
 	Not         Match      `yaml:"not"`
+	AllOf       []Match    `yaml:"all_of"`
+	AnyOf       []Match    `yaml:"any_of"`
+	NoneOf      []Match    `yaml:"none_of"`
 	GroupBy     []string   `yaml:"group_by"`
 	Threshold   *Threshold `yaml:"threshold"`
 	Tests       Tests      `yaml:"tests"`
@@ -147,4 +153,10 @@ func SeverityRank(name string) (int, error) {
 
 func (r Rule) SeverityID() (int, error) {
 	return SeverityRank(r.Severity)
+}
+
+const OriginSigma = "sigma"
+
+func (r Rule) Imported() bool {
+	return r.Origin != ""
 }
