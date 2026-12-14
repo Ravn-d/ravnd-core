@@ -463,6 +463,8 @@ These rules need program runs from auditd (see [Record program runs](#record-pro
 | `sensitive-file-encoded` | medium | `xxd`, `base64` or a similar tool reads a password or key file |
 | `download-piped-to-shell` | medium | the output of `curl` or `wget` goes straight into a shell |
 | `search-for-setuid-programs` | low | `find` lists setuid or setgid programs |
+| `first-program-as-root` | low | a program runs as root that never ran as root on this host, after 7 days of learning |
+| `first-program-for-user` | low | a user runs a program that this user never ran on this host, after 7 days of learning |
 
 ```bash
 ravnd rules list -o table
@@ -502,7 +504,7 @@ id: ssh-brute-force
 version: 1
 title: SSH brute force from one address
 severity: high                 # info, low, medium, high or critical
-kind: threshold                # match: one event is enough. threshold: count events.
+kind: threshold                # match: one event is enough. threshold: count events. first_seen: see below.
 match:                         # each field takes one value or a list
   class_uid: 3002              # authentication
   status_id: 2                 # failure
@@ -604,6 +606,34 @@ sudo ravnd rules reload
 Every rule of your own must have at least one test that fires and one that stays silent, made of real
 log lines. ravnd refuses a rule without them, and a misspelled key is an error.
 
+
+A rule of the kind `first_seen` fires when a value is new. ravnd keeps a list of the values
+that it saw for each group. It learns for the time in `learn` after the first event of a host,
+and raises no alert in that time. After that, each value that is not in the list raises an
+alert one time, and goes into the list.
+
+```yaml
+kind: first_seen
+match:
+  class_uid: 1007
+group_by: [host, user]         # for whom the value is new
+first_seen:
+  field: parsed.exe            # the value: one of the group fields, or parsed.<name>
+  learn: 7d                    # also 12h or 0 for no learning time
+tests:
+  fires:
+    - name: a user who only used chmod starts nc
+      collector: auditd
+      known:                   # lines that ravnd has already learned
+        - 'node=web01 type=SYSCALL ... exe="/bin/chmod" ...'
+      lines:                   # the lines that must raise the alert
+        - 'node=web01 type=SYSCALL ... exe="/bin/nc.openbsd" ...'
+```
+
+In a test, the `known` lines are learned without an alert, and the `lines` are judged as if
+the learning time is over. `ravnd rules run` learns from the events that are already stored,
+in the sequence of their time.
+
 ```bash
 ravnd rules validate --rules-dir /etc/ravnd/rules   # is every rule well formed?
 ravnd rules test --rules-dir /etc/ravnd/rules       # does every rule pass its own tests?
@@ -661,8 +691,10 @@ sign-in. The only outside connections it makes are the ones you set up yourself 
 
 ## Limitations
 
-- Detection has 22 rules: SSH, sudo, su and account changes from the login log, and reverse
-  shells, setuid changes, persistence and hidden traces from program runs.
+- Detection has 24 rules: SSH, sudo, su and account changes from the login log, and reverse
+  shells, setuid changes, persistence, hidden traces and first-time programs from program runs.
+- The two first-time rules are new. A software update starts programs that are new for a
+  host, so these rules can fire after an update. Their severity is low for that reason.
 - Program runs need auditd. The setup is tested on Ubuntu 18.04 (ARM64). On Fedora, RHEL and
   similar systems you must remove the default `-a never,task` audit rule and let the agent
   read `/var/log/audit/audit.log`, which only root can read there; ravnd does not do this
