@@ -3,6 +3,8 @@ package detect
 import (
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -15,6 +17,7 @@ type Kind string
 const (
 	KindMatch     Kind = "match"
 	KindThreshold Kind = "threshold"
+	KindFirstSeen Kind = "first_seen"
 )
 
 type Rule struct {
@@ -34,6 +37,7 @@ type Rule struct {
 	NoneOf      []Match    `yaml:"none_of"`
 	GroupBy     []string   `yaml:"group_by"`
 	Threshold   *Threshold `yaml:"threshold"`
+	FirstSeen   *FirstSeen `yaml:"first_seen"`
 	Tests       Tests      `yaml:"tests"`
 	Source      string     `yaml:"-"`
 	File        string     `yaml:"-"`
@@ -75,6 +79,7 @@ type Tests struct {
 type TestCase struct {
 	Name      string   `yaml:"name"`
 	Collector string   `yaml:"collector"`
+	Known     []string `yaml:"known"`
 	Lines     []string `yaml:"lines"`
 }
 
@@ -121,9 +126,9 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind != yaml.ScalarNode {
 		return fmt.Errorf("line %d: want a duration such as 5m or 1h", node.Line)
 	}
-	parsed, err := time.ParseDuration(node.Value)
+	parsed, err := parseSpan(node.Value)
 	if err != nil {
-		return fmt.Errorf("line %d: %q is not a duration such as 5m or 1h: %w", node.Line, node.Value, err)
+		return fmt.Errorf("line %d: %q is not a duration such as 5m, 1h or 7d: %w", node.Line, node.Value, err)
 	}
 	*d = Duration(parsed)
 	return nil
@@ -159,4 +164,25 @@ const OriginSigma = "sigma"
 
 func (r Rule) Imported() bool {
 	return r.Origin != ""
+}
+
+type FirstSeen struct {
+	Field string   `yaml:"field"`
+	Learn Duration `yaml:"learn"`
+}
+
+func parseSpan(text string) (time.Duration, error) {
+	days, isDays := strings.CutSuffix(text, "d")
+	if !isDays {
+		span, err := time.ParseDuration(text)
+		if err != nil {
+			return 0, fmt.Errorf("read duration: %w", err)
+		}
+		return span, nil
+	}
+	count, err := strconv.Atoi(days)
+	if err != nil || count < 0 {
+		return 0, fmt.Errorf("%q is not a number of days", days)
+	}
+	return time.Duration(count) * 24 * time.Hour, nil
 }

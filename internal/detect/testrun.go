@@ -58,22 +58,21 @@ func runCase(ctx context.Context, rule Rule, c TestCase) (alerts int, err error)
 		return 0, fmt.Errorf("prepare scratch database: %w", err)
 	}
 
-	received := time.Now().UTC()
-	records := make([]ingest.Record, 0, len(c.Lines))
-	for _, line := range c.Lines {
-		records = append(records, ingest.Record{Event: logparse.Parse(logparse.Input{
-			Line:       line,
-			Collector:  c.Collector,
-			AgentID:    testAgentID,
-			ReceivedAt: received,
-			Location:   time.UTC,
-		})})
+	db := provider.GetDB()
+	if len(c.Known) > 0 {
+		learner := NewDetector([]Rule{rule}).withLearning(learnAlways)
+		if _, err := ingest.NewSQLiteStore(db).WithDetector(learner).InsertBatch(ctx, testRecords(c, c.Known)); err != nil {
+			return 0, fmt.Errorf("ingest known lines: %w", err)
+		}
 	}
-	store := ingest.NewSQLiteStore(provider.GetDB()).WithDetector(NewDetector([]Rule{rule}))
-	if _, err := store.InsertBatch(ctx, records); err != nil {
+	detector := NewDetector([]Rule{rule})
+	if rule.Kind == KindFirstSeen {
+		detector = detector.withLearning(learnNever)
+	}
+	if _, err := ingest.NewSQLiteStore(db).WithDetector(detector).InsertBatch(ctx, testRecords(c, c.Lines)); err != nil {
 		return 0, fmt.Errorf("ingest test lines: %w", err)
 	}
-	return NewAlertStore(provider.GetDB()).CountForRule(ctx, rule.ID)
+	return NewAlertStore(db).CountForRule(ctx, rule.ID)
 }
 
 func CheckAll(ctx context.Context, rules []Rule) error {
@@ -84,4 +83,19 @@ func CheckAll(ctx context.Context, rules []Rule) error {
 		}
 	}
 	return errors.Join(problems...)
+}
+
+func testRecords(c TestCase, lines []string) []ingest.Record {
+	received := time.Now().UTC()
+	records := make([]ingest.Record, 0, len(lines))
+	for _, line := range lines {
+		records = append(records, ingest.Record{Event: logparse.Parse(logparse.Input{
+			Line:       line,
+			Collector:  c.Collector,
+			AgentID:    testAgentID,
+			ReceivedAt: received,
+			Location:   time.UTC,
+		})})
+	}
+	return records
 }

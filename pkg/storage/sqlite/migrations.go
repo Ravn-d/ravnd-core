@@ -554,6 +554,31 @@ var migrations = []Migration{
 			DROP TABLE IF EXISTS server_settings;
 		`,
 	},
+	{
+		Version: 20,
+		Name:    "create_first_seen_tables",
+		Up: `
+			CREATE TABLE rule_seen (
+				rule_id TEXT NOT NULL,
+				group_key TEXT NOT NULL,
+				value TEXT NOT NULL,
+				first_micros INTEGER NOT NULL,
+				event_id TEXT NOT NULL,
+				PRIMARY KEY (rule_id, group_key, value)
+			);
+
+			CREATE TABLE rule_learning (
+				rule_id TEXT NOT NULL,
+				scope TEXT NOT NULL,
+				started_micros INTEGER NOT NULL,
+				PRIMARY KEY (rule_id, scope)
+			);
+		`,
+		Down: `
+			DROP TABLE IF EXISTS rule_learning;
+			DROP TABLE IF EXISTS rule_seen;
+		`,
+	},
 }
 
 // GetMigrations returns all available migrations

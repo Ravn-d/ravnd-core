@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -242,8 +243,9 @@ func TestRulesReloadCommandTellsTheRunningServer(t *testing.T) {
 
 	b.addRule(t, "ssh-root-password-login.yaml", rootLoginRule)
 	out, err := runRules(t, "reload")
-	if err != nil || !strings.Contains(out, "23 rules") {
-		t.Fatalf("want the server to report 23 rules (it had %d), got %v:\n%s", builtin, err, out)
+	want := builtin + 1
+	if err != nil || !strings.Contains(out, strconv.Itoa(want)+" rules") {
+		t.Fatalf("want the server to report %d rules (it had %d), got %v:\n%s", want, builtin, err, out)
 	}
 	if got := len(b.app.detector.Rules()); got != builtin+1 {
 		t.Fatalf("the running server must hold %d rules, has %d", builtin+1, got)
@@ -261,6 +263,7 @@ func TestRulesReloadCommandTellsTheRunningServer(t *testing.T) {
 
 func TestControlListsTheRulesInUseWithTheirSourceAndTheLastReload(t *testing.T) {
 	b := newReloadBench(t)
+	want := len(b.app.detector.Rules()) + 1
 	b.addRule(t, "ssh-root-password-login.yaml", rootLoginRule)
 	if _, err := b.app.ReloadRules(t.Context()); err != nil {
 		t.Fatalf("reload: %v", err)
@@ -270,8 +273,8 @@ func TestControlListsTheRulesInUseWithTheirSourceAndTheLastReload(t *testing.T) 
 	if err != nil {
 		t.Fatalf("list rules: %v", err)
 	}
-	if len(report.Rules) != 23 || report.Status.Rules != 23 || report.Status.Error != "" || report.Status.At.IsZero() {
-		t.Fatalf("want 23 rules and a clean status with a time, got %d rules and %+v", len(report.Rules), report.Status)
+	if len(report.Rules) != want || report.Status.Rules != want || report.Status.Error != "" || report.Status.At.IsZero() {
+		t.Fatalf("want %d rules and a clean status with a time, got %d rules and %+v", want, len(report.Rules), report.Status)
 	}
 	var own, builtin ruleInfo
 	for _, rule := range report.Rules {
@@ -295,8 +298,8 @@ func TestControlListsTheRulesInUseWithTheirSourceAndTheLastReload(t *testing.T) 
 	if err != nil {
 		t.Fatalf("reload over the control socket: %v", err)
 	}
-	if failed.Status.Error == "" || !strings.Contains(failed.Status.Error, "never-fires") || len(failed.Rules) != 23 {
-		t.Fatalf("a failed reload must report the problem and still list the 23 rules in use, got %+v", failed.Status)
+	if failed.Status.Error == "" || !strings.Contains(failed.Status.Error, "never-fires") || len(failed.Rules) != want {
+		t.Fatalf("a failed reload must report the problem and still list the %d rules in use, got %+v", want, failed.Status)
 	}
 	if _, err := askControl(t.Context(), http.MethodGet, "/nothing-here"); err == nil {
 		t.Fatal("an unknown control request must be an error")
