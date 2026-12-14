@@ -140,11 +140,11 @@ func runRulesList(cmd *cobra.Command, _ []string) error {
 		return outputResults(cmd.OutOrStdout(), ruleInfos(loaded), "json")
 	}
 	tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(tw, "ID\tKIND\tSEVERITY\tSOURCE\tTITLE"); err != nil {
+	if _, err := fmt.Fprintln(tw, "ID\tKIND\tSEVERITY\tORIGIN\tSOURCE\tTITLE"); err != nil {
 		return fmt.Errorf("write table: %w", err)
 	}
 	for _, r := range loaded {
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.Kind, r.Severity, r.Source, r.Title); err != nil {
+		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Kind, r.Severity, ruleOrigin(r), r.Source, r.Title); err != nil {
 			return fmt.Errorf("write table: %w", err)
 		}
 	}
@@ -180,6 +180,10 @@ func runRulesTest(cmd *cobra.Command, _ []string) (err error) {
 	}
 	failed := 0
 	for _, rule := range loaded {
+		if rule.Imported() && len(rule.Tests.Fires)+len(rule.Tests.Silent) == 0 {
+			w.Printf("NONE  %s (imported rule, it has no test lines)\n", rule.ID)
+			continue
+		}
 		if testErr := detect.RunTests(cmd.Context(), rule); testErr != nil {
 			failed++
 			w.Printf("FAIL  %s\n%v\n", rule.ID, testErr)
@@ -244,4 +248,11 @@ func runRulesReload(cmd *cobra.Command, _ []string) (err error) {
 	defer closer.JoinFunc(&err, w.Close, "output")
 	w.Printf("The running server now uses %d rules.\n", status.Rules)
 	return nil
+}
+
+func ruleOrigin(r detect.Rule) string {
+	if r.Imported() {
+		return r.Origin
+	}
+	return "ravnd"
 }

@@ -26,6 +26,7 @@ type ruleInfo struct {
 	Kind     string `json:"kind"`
 	Source   string `json:"source"`
 	BuiltIn  bool   `json:"built_in"`
+	Origin   string `json:"origin,omitempty"`
 	Path     string `json:"path"`
 }
 
@@ -39,7 +40,7 @@ func ruleInfos(rules []detect.Rule) []ruleInfo {
 	for _, rule := range rules {
 		info := ruleInfo{
 			ID: rule.ID, Version: rule.Version, Title: rule.Title, Severity: rule.Severity,
-			Kind: string(rule.Kind), Source: rule.Source, BuiltIn: rule.Source == builtInSource,
+			Kind: string(rule.Kind), Source: rule.Source, BuiltIn: rule.Source == builtInSource, Origin: rule.Origin,
 		}
 		if !info.BuiltIn {
 			info.Path = filepath.Join(rule.Source, rule.File)
