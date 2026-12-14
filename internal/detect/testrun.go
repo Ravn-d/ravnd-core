@@ -75,3 +75,13 @@ func runCase(ctx context.Context, rule Rule, c TestCase) (alerts int, err error)
 	}
 	return NewAlertStore(provider.GetDB()).CountForRule(ctx, rule.ID)
 }
+
+func CheckAll(ctx context.Context, rules []Rule) error {
+	var problems []error
+	for _, rule := range rules {
+		if err := RunTests(ctx, rule); err != nil {
+			problems = append(problems, err)
+		}
+	}
+	return errors.Join(problems...)
+}

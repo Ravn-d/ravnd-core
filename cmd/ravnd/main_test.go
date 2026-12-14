@@ -10,7 +10,7 @@ func TestCommandTreeIsWired(t *testing.T) {
 		{"agent", "token", "create"}, {"agent", "token", "list"}, {"agent", "token", "revoke"},
 		{"agent", "enroll"}, {"agent", "list"},
 		{"tls", "fingerprint"}, {"mcp", "setup"}, {"mcp", "start"}, {"mcp", "status"},
-		{"rules", "list"}, {"rules", "validate"}, {"rules", "test"}, {"rules", "run"},
+		{"rules", "list"}, {"rules", "validate"}, {"rules", "test"}, {"rules", "run"}, {"rules", "reload"},
 		{"alerts", "list"}, {"alerts", "show"}, {"alerts", "ack"},
 		{"notify", "add", "webhook"}, {"notify", "add", "email"},
 		{"retention", "show"}, {"retention", "set"}, {"retention", "run"},

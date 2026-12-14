@@ -312,7 +312,7 @@ the service keeps its read position in `/var/lib/ravnd-agent`.
 | `sources` | automatic | Replace the automatic choice. |
 | `extra_sources` | none | Add sources on top of the automatic one. |
 
-A source is `{"kind": "file", "path": "...", "collector": "..."}` or
+A source is `{"kind": "file", "path": "...", "collector": "..."}`, `{"kind": "auditd"}` or
 `{"kind": "journald"}`. Add `"from_start": true` to read a file from the beginning the
 first time. For example, to also send an nginx access log:
 
@@ -321,6 +321,46 @@ first time. For example, to also send an nginx access log:
   {"kind": "file", "path": "/var/log/nginx/access.log", "collector": "nginx"}
 ]
 ```
+
+### Record program runs
+
+ravnd can record each program that starts on a host: who started it, as which user, and the
+full command line. The data comes from the Linux audit system (auditd), which is part of the
+kernel on most systems. Eleven of the built-in rules use it.
+
+**1. Install auditd and tell it to record program starts.**
+
+```bash
+sudo apt install auditd                    # Debian and Ubuntu
+echo '-a always,exit -F arch=b64 -S execve -k ravnd_exec' | sudo tee /etc/audit/rules.d/ravnd.rules
+sudo augenrules --load
+sudo auditctl -l                           # shows the rule
+```
+
+**2. Add the source to the agent config** (`/etc/ravnd/agent.json`) and restart the agent:
+
+```json
+"extra_sources": [
+  {"kind": "auditd"}
+]
+```
+
+```bash
+sudo systemctl restart ravnd-agent
+```
+
+The agent reads `/var/log/audit/audit.log`; give `"path"` for another file. To keep the amount
+of data small, the agent joins the audit records of one program start into one line, cuts each
+argument after 1024 characters, and leaves out attempts to start a file that does not exist.
+When auditd writes only user numbers, the agent adds the user names.
+
+- auditd also writes its log to the disk of the host. `max_log_file` and `num_logs` in
+  `/etc/audit/auditd.conf` set how much space it can use.
+- On Debian and Ubuntu the `adm` group can read the audit log, and the agent service is in
+  that group. On Fedora, RHEL and similar systems only root can read it, and a default rule
+  (`-a never,task`) turns the recording of program starts off; see [Limitations](#limitations).
+- A command line can contain a password that someone typed as an argument. ravnd stores what
+  auditd recorded.
 
 ### Manage tokens
 
@@ -407,6 +447,22 @@ sudo ravnd notify remove <channel-id>
 | `su-brute-force` | medium | one user gives 3 wrong passwords to `su` in 5 minutes |
 | `su-failed` | low | a user gives a wrong password to `su` |
 
+These rules need program runs from auditd (see [Record program runs](#record-program-runs)):
+
+| Rule | Severity | Fires when |
+|---|---|---|
+| `netcat-runs-a-program` | high | netcat starts with the option that connects a program to the network |
+| `shell-connected-to-network` | high | a shell sends its input and output to `/dev/tcp` or `/dev/udp` |
+| `program-made-setuid` | high | `chmod` gives a file the setuid or setgid bit |
+| `sudoers-file-downloaded` | high | `curl` or `wget` writes a download into the sudoers files |
+| `systemctl-stops-security-service` | high | `systemctl` stops, disables or masks a logging, security or scheduling service |
+| `python-spawns-a-terminal` | medium | Python opens a terminal with the `pty` module |
+| `shell-history-removed` | medium | a shell history file is deleted, emptied or linked to another file |
+| `ssh-key-appended` | medium | a shell command adds text to an `authorized_keys` file |
+| `sensitive-file-encoded` | medium | `xxd`, `base64` or a similar tool reads a password or key file |
+| `download-piped-to-shell` | medium | the output of `curl` or `wget` goes straight into a shell |
+| `search-for-setuid-programs` | low | `find` lists setuid or setgid programs |
+
 ```bash
 ravnd rules list -o table
 ```
@@ -425,12 +481,20 @@ one time.
 
 ### Write your own rules
 
-A rule is one YAML file. Put your rules in a directory and give it to the server. A rule in
-that directory replaces the built-in rule that has the same `id`.
+A rule is one YAML file. Put your rules in the `rules` folder next to the database; on an
+installed server that is `/var/lib/ravnd/rules`. A rule there replaces the built-in rule
+that has the same `id`. To use another folder, start the server with `--rules-dir`.
 
 ```bash
-ravnd start --rules-dir /etc/ravnd/rules
+sudo -u ravnd mkdir -p /var/lib/ravnd/rules
+sudo -u ravnd cp my-rule.yaml /var/lib/ravnd/rules/
+sudo ravnd rules test            # check every rule against its own example lines
+sudo ravnd rules reload          # the running server starts using them, without a restart
 ```
+
+A reload is all or nothing. The server validates every rule and runs every rule's tests
+first. If anything fails, it keeps the rules it had, and `ravnd rules reload` prints what
+is wrong. `sudo systemctl reload ravnd` does the same.
 
 ```yaml
 id: ssh-brute-force
@@ -466,10 +530,77 @@ tests:
 ```
 
 Fields you can match on: `class_uid`, `status_id`, `process`, `user`, `host`, `source_ip`,
-`message_contains` and `parsed` (the extra fields that the parser finds). You can group by
-`agent_id`, `host`, `process`, `source_ip` and `user`.
+`command_line`, `message_contains` and `parsed` (the extra fields that the parser finds). You
+can group by `agent_id`, `host`, `process`, `source_ip` and `user`.
 
-Every rule must have at least one test that fires and one that stays silent, made of real
+A text field (`process`, `user`, `host`, `source_ip`, `command_line` and each field in
+`parsed`) takes one value or a list, and then the field must be equal to one of them. It can
+also take operators:
+
+```yaml
+match:
+  class_uid: 1007                        # a program was started
+  command_line:
+    contains_all: ["curl", "| sh"]       # every text must be in the field
+  parsed:
+    exe:
+      startswith: /tmp/                  # the field starts with one of the texts
+```
+
+| Operator | The field matches when |
+|---|---|
+| `equals` | it is equal to one of the texts |
+| `contains` | it contains one of the texts |
+| `contains_all` | it contains every text |
+| `startswith` | it starts with one of the texts |
+| `endswith` | it ends with one of the texts |
+| `regex` | one of the patterns matches ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)) |
+| `ignore_case: true` | makes the other operators of this field ignore upper and lower case |
+
+When a field has more than one operator, all of them must match.
+
+A rule can have more blocks next to `match`. Each block has the same fields as `match`:
+
+```yaml
+match:
+  class_uid: 1007
+all_of:                                  # every block must match
+  - parsed:
+      exe: {endswith: /rm}
+any_of:                                  # at least one block must match
+  - command_line: {contains: /var/log}
+  - command_line: {contains: /var/spool/mail}
+none_of:                                 # no block can match
+  - command_line: {startswith: "rm -f /var/log/sysstat/"}
+```
+
+### Import Sigma rules
+
+[Sigma](https://github.com/SigmaHQ/sigma) is a public collection of detection rules. ravnd can
+convert its rules about program runs on Linux. ravnd does not contain Sigma rules; download
+them and give the folder to the import command:
+
+```bash
+git clone --depth 1 https://github.com/SigmaHQ/sigma.git
+sudo ravnd rules import-sigma sigma/rules/linux/process_creation
+sudo ravnd rules reload
+```
+
+- The converted rules go to your rules folder as `sigma-<title>.yaml`. Each one has
+  `origin: sigma` and the name of its author, and `ravnd rules list` shows the origin.
+- An imported rule has no test lines. So the command checks each rule against the events
+  that the server already has (the last 7 days; change it with `--since`). A rule that matches
+  more than 10 of them is left out, because it would fire on your normal activity. Change the
+  limit with `--max-matches`.
+- `--dry-run` converts and checks, and writes nothing. `--details` lists every rule that was
+  left out and every rule that matches stored events.
+- A rule that ravnd cannot convert is left out with the reason. Rules that need the parent of
+  a program are in that group: ravnd records the number of the parent process, not its name.
+- The rules need program runs; see [Record program runs](#record-program-runs).
+- Sigma rules have their own license, the Detection Rule License. Keep the author field when
+  you share a converted rule.
+
+Every rule of your own must have at least one test that fires and one that stays silent, made of real
 log lines. ravnd refuses a rule without them, and a misspelled key is an error.
 
 ```bash
@@ -516,6 +647,8 @@ read-only by default. Tools: `search_logs`, `get_alerts`, `get_log_stats`, `get_
   `chpasswd`
 - nginx access logs
 - Suricata EVE JSON
+- auditd records of program starts (`execve`), with the user, the login user and the full
+  command line
 
 Lines it does not recognize are still stored and searchable, with `class_uid` 0.
 
@@ -527,7 +660,14 @@ sign-in. The only outside connections it makes are the ones you set up yourself 
 
 ## Limitations
 
-- Detection has eleven rules for SSH, sudo, su and account changes.
+- Detection has 22 rules: SSH, sudo, su and account changes from the login log, and reverse
+  shells, setuid changes, persistence and hidden traces from program runs.
+- Program runs need auditd. The setup is tested on Ubuntu 18.04 (ARM64). On Fedora, RHEL and
+  similar systems you must remove the default `-a never,task` audit rule and let the agent
+  read `/var/log/audit/audit.log`, which only root can read there; ravnd does not do this
+  for you yet.
+- A rule about program runs sees the arguments of a program. It does not see commands that
+  a shell runs by itself, such as `history -c`, or values in the environment.
 - The account rules read the log lines of the shadow tools on Debian and Ubuntu. Other
   systems can write these lines differently.
 - Many session bookkeeping lines (`session opened`, `New session`) are stored but not yet

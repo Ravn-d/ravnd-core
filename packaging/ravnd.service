@@ -8,6 +8,7 @@ Wants=network-online.target
 Environment=RAVND_PORT=8080
 EnvironmentFile=-/etc/ravnd/ravnd.env
 ExecStart=/usr/bin/ravnd --db-path /var/lib/ravnd/ravnd.db start --port ${RAVND_PORT}
+ExecReload=/bin/kill -HUP $MAINPID
 WorkingDirectory=/var/lib/ravnd
 Restart=on-failure
 RestartSec=5

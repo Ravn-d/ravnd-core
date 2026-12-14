@@ -52,13 +52,19 @@ func loadFile(fsys fs.FS, name, source string) (Rule, error) {
 	if err != nil {
 		return Rule{}, fmt.Errorf("read: %w", err)
 	}
+	rule, err := ParseRule(data)
+	rule.Source = source
+	rule.File = name
+	return rule, err
+}
+
+func ParseRule(data []byte) (Rule, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 	var rule Rule
 	if err := decoder.Decode(&rule); err != nil {
 		return Rule{}, fmt.Errorf("parse: %w", err)
 	}
-	rule.Source = source
 	if err := rule.Validate(); err != nil {
 		return Rule{}, err
 	}

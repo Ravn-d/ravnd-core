@@ -15,6 +15,7 @@ type Record struct {
 	Collector string
 	Path      string
 	Position  string
+	start     int64
 }
 
 type Source interface {

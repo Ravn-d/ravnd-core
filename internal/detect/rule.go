@@ -22,30 +22,43 @@ type Rule struct {
 	Version     int        `yaml:"version"`
 	Title       string     `yaml:"title"`
 	Description string     `yaml:"description"`
+	Origin      string     `yaml:"origin"`
+	Author      string     `yaml:"author"`
+	Reference   string     `yaml:"reference"`
 	Severity    string     `yaml:"severity"`
 	Kind        Kind       `yaml:"kind"`
 	Match       Match      `yaml:"match"`
 	Not         Match      `yaml:"not"`
+	AllOf       []Match    `yaml:"all_of"`
+	AnyOf       []Match    `yaml:"any_of"`
+	NoneOf      []Match    `yaml:"none_of"`
 	GroupBy     []string   `yaml:"group_by"`
 	Threshold   *Threshold `yaml:"threshold"`
 	Tests       Tests      `yaml:"tests"`
 	Source      string     `yaml:"-"`
+	File        string     `yaml:"-"`
 }
 
 type Match struct {
-	ClassUID        Ints               `yaml:"class_uid"`
-	StatusID        Ints               `yaml:"status_id"`
-	Process         Strings            `yaml:"process"`
-	User            Strings            `yaml:"user"`
-	Host            Strings            `yaml:"host"`
-	SourceIP        Strings            `yaml:"source_ip"`
-	MessageContains Strings            `yaml:"message_contains"`
-	Parsed          map[string]Strings `yaml:"parsed"`
+	ClassUID        Ints            `yaml:"class_uid"`
+	StatusID        Ints            `yaml:"status_id"`
+	Process         Text            `yaml:"process"`
+	User            Text            `yaml:"user"`
+	Host            Text            `yaml:"host"`
+	SourceIP        Text            `yaml:"source_ip"`
+	CommandLine     Text            `yaml:"command_line"`
+	MessageContains Strings         `yaml:"message_contains"`
+	Parsed          map[string]Text `yaml:"parsed"`
 }
 
 func (m Match) IsEmpty() bool {
-	return len(m.ClassUID)+len(m.StatusID)+len(m.Process)+len(m.User)+len(m.Host)+
-		len(m.SourceIP)+len(m.MessageContains)+len(m.Parsed) == 0
+	texts := []Text{m.Process, m.User, m.Host, m.SourceIP, m.CommandLine}
+	for _, text := range texts {
+		if !text.IsEmpty() {
+			return false
+		}
+	}
+	return len(m.ClassUID)+len(m.StatusID)+len(m.MessageContains)+len(m.Parsed) == 0
 }
 
 type Threshold struct {
@@ -140,4 +153,10 @@ func SeverityRank(name string) (int, error) {
 
 func (r Rule) SeverityID() (int, error) {
 	return SeverityRank(r.Severity)
+}
+
+const OriginSigma = "sigma"
+
+func (r Rule) Imported() bool {
+	return r.Origin != ""
 }

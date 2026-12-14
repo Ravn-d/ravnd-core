@@ -1,0 +1,25 @@
+id: ssh-key-appended
+version: 1
+title: A key was added to authorized_keys
+description: >
+  A shell command added text to an authorized_keys file. Each key in that
+  file can log in over SSH without a password. An attacker adds a key to come
+  back later.
+severity: medium
+kind: match
+match:
+  class_uid: 1007
+  command_line:
+    contains_all: [">>", "authorized_keys"]
+tests:
+  fires:
+    - name: the operator appends to authorized_keys
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.614:227): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4df090 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26178 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="bash" exe="/bin/bash" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.614:227): argc=3 a0="bash" a1="-c" a2=636174203E3E202F746D702F7261766E642D6C61622D746563682F2E7373682F617574686F72697A65645F6B657973 type=CWD msg=audit(1797270419.614:227): cwd="/home/operator"'
+  silent:
+    - name: the operator reads authorized_keys and sets its permissions
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.750:239): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dbc50 a1=55ab4ddc00 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26191 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="cat" exe="/bin/cat" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.750:239): argc=2 a0="cat" a1="/tmp/ravnd-lab-tech/.ssh/authorized_keys" type=CWD msg=audit(1797270419.750:239): cwd="/home/operator"'
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.750:238): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dcc30 a1=55ab4da920 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26190 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="chmod" exe="/bin/chmod" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.750:238): argc=3 a0="chmod" a1="600" a2="/tmp/ravnd-lab-tech/.ssh/authorized_keys" type=CWD msg=audit(1797270419.750:238): cwd="/home/operator"'

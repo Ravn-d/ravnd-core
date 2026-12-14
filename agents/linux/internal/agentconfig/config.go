@@ -14,6 +14,9 @@ import (
 const (
 	KindFile     = "file"
 	KindJournald = "journald"
+	KindAudit    = "auditd"
+
+	DefaultAuditLog = "/var/log/audit/audit.log"
 )
 
 type Source struct {
@@ -83,7 +86,7 @@ func (c Config) Validate() error {
 		return err
 	}
 	for _, s := range append(append([]Source{}, c.Sources...), c.ExtraSources...) {
-		if s.Kind != KindFile && s.Kind != KindJournald {
+		if s.Kind != KindFile && s.Kind != KindJournald && s.Kind != KindAudit {
 			return fmt.Errorf("source kind %q must be %q or %q", s.Kind, KindFile, KindJournald)
 		}
 		if s.Kind == KindFile && s.Path == "" {

@@ -67,7 +67,7 @@ type context struct {
 
 type lineParser func(line string, ctx context, ev *Event) bool
 
-var lineParsers = []lineParser{parseJSONLine, parseSyslog, parseNginx}
+var lineParsers = []lineParser{parseJSONLine, parseAudit, parseSyslog, parseNginx}
 
 func Parse(in Input) Event {
 	ctx := context{receivedAt: in.ReceivedAt, location: in.Location}

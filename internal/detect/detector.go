@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/Ravn-d/ravnd-core/internal/ingest"
@@ -14,21 +15,34 @@ import (
 const MatchWindow = time.Hour
 
 type Detector struct {
-	rules    []Rule
+	rules    *atomic.Pointer[[]Rule]
 	now      func() time.Time
 	announce bool
 }
 
 func NewDetector(rules []Rule) *Detector {
-	return &Detector{rules: rules, now: time.Now, announce: true}
+	d := &Detector{rules: &atomic.Pointer[[]Rule]{}, now: time.Now, announce: true}
+	d.SetRules(rules)
+	return d
 }
 
 func (d *Detector) Quiet() *Detector {
-	return &Detector{rules: d.rules, now: d.now, announce: false}
+	quiet := NewDetector(d.Rules())
+	quiet.now, quiet.announce = d.now, false
+	return quiet
+}
+
+func (d *Detector) SetRules(rules []Rule) {
+	owned := append([]Rule(nil), rules...)
+	d.rules.Store(&owned)
+}
+
+func (d *Detector) Rules() []Rule {
+	return append([]Rule(nil), *d.rules.Load()...)
 }
 
 func (d *Detector) Detect(ctx context.Context, tx *sql.Tx, events []ingest.StoredEvent) error {
-	for _, rule := range d.rules {
+	for _, rule := range *d.rules.Load() {
 		handle := d.record
 		if rule.Kind == KindThreshold {
 			handle = d.recordHit

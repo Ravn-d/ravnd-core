@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
+	"path/filepath"
 	"text/tabwriter"
 	"time"
 
@@ -61,31 +63,70 @@ the command more than one time.`,
 	RunE: runRulesRun,
 }
 
+var rulesReloadCmd = &cobra.Command{
+	Use:   "reload",
+	Short: "Make the running server load the rules again, without a restart",
+	Long: `Tell the running server to read its rules again. The server reads the
+built-in rules and your own rule files, validates them and runs the tests of
+every rule. Only when all of that passes does it switch to the new set. When
+anything fails, it keeps the rules it had and this command prints what is
+wrong.
+
+Your own rule files live in the rules folder next to the database (on an
+installed server: /var/lib/ravnd/rules), or in the folder the server was
+started with (--rules-dir). 'sudo systemctl reload ravnd' does the same.`,
+	Args: cobra.NoArgs,
+	RunE: runRulesReload,
+}
+
 func init() {
-	rulesCmd.PersistentFlags().StringVar(&rulesDir, "rules-dir", "", "directory with your own rule files")
+	rulesCmd.PersistentFlags().StringVar(&rulesDir, "rules-dir", "", "directory with your own rule files (default: the rules folder next to the database, when it exists)")
 	rulesRunCmd.Flags().StringVar(&rulesRunSince, "since", "24h", "how far back to go, for example 1h, 24h or 7d")
-	rulesCmd.AddCommand(rulesListCmd, rulesValidateCmd, rulesTestCmd, rulesRunCmd)
+	rulesCmd.AddCommand(rulesListCmd, rulesValidateCmd, rulesTestCmd, rulesRunCmd, rulesReloadCmd)
 	rootCmd.AddCommand(rulesCmd)
 }
 
+const defaultRulesFolder = "rules"
+
+func ownRulesDir(explicit, dataDir string) string {
+	if explicit != "" {
+		return explicit
+	}
+	folder := filepath.Join(dataDir, defaultRulesFolder)
+	if info, err := os.Stat(folder); err == nil && info.IsDir() {
+		return folder
+	}
+	return ""
+}
+
 func loadRules() ([]detect.Rule, error) {
+	return loadRulesFrom(rulesDir, filepath.Dir(dbPath))
+}
+
+func rulesLoader() func() ([]detect.Rule, error) {
+	explicit, dataDir := rulesDir, filepath.Dir(dbPath)
+	return func() ([]detect.Rule, error) { return loadRulesFrom(explicit, dataDir) }
+}
+
+func loadRulesFrom(explicit, dataDir string) ([]detect.Rule, error) {
 	loaded, err := detect.Load(rules.Builtin, "built-in")
 	if err != nil {
 		return nil, fmt.Errorf("built-in rules: %w", err)
 	}
-	if rulesDir == "" {
+	dir := ownRulesDir(explicit, dataDir)
+	if dir == "" {
 		return loaded, nil
 	}
-	info, err := os.Stat(rulesDir)
+	info, err := os.Stat(dir)
 	if err != nil {
 		return nil, fmt.Errorf("rules directory: %w", err)
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("rules directory %s is not a directory", rulesDir)
+		return nil, fmt.Errorf("rules directory %s is not a directory", dir)
 	}
-	own, err := detect.Load(os.DirFS(rulesDir), rulesDir)
+	own, err := detect.Load(os.DirFS(dir), dir)
 	if err != nil {
-		return nil, fmt.Errorf("rules in %s:\n%w", rulesDir, err)
+		return nil, fmt.Errorf("rules in %s:\n%w", dir, err)
 	}
 	return detect.Merge(loaded, own), nil
 }
@@ -96,21 +137,14 @@ func runRulesList(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if chosenFormat(cmd.OutOrStdout()) != "table" {
-		rows := make([]map[string]interface{}, 0, len(loaded))
-		for _, r := range loaded {
-			rows = append(rows, map[string]interface{}{
-				"id": r.ID, "version": r.Version, "kind": string(r.Kind),
-				"severity": r.Severity, "title": r.Title, "source": r.Source,
-			})
-		}
-		return outputResults(cmd.OutOrStdout(), rows, "json")
+		return outputResults(cmd.OutOrStdout(), ruleInfos(loaded), "json")
 	}
 	tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(tw, "ID\tKIND\tSEVERITY\tSOURCE\tTITLE"); err != nil {
+	if _, err := fmt.Fprintln(tw, "ID\tKIND\tSEVERITY\tORIGIN\tSOURCE\tTITLE"); err != nil {
 		return fmt.Errorf("write table: %w", err)
 	}
 	for _, r := range loaded {
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.Kind, r.Severity, r.Source, r.Title); err != nil {
+		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Kind, r.Severity, ruleOrigin(r), r.Source, r.Title); err != nil {
 			return fmt.Errorf("write table: %w", err)
 		}
 	}
@@ -146,6 +180,10 @@ func runRulesTest(cmd *cobra.Command, _ []string) (err error) {
 	}
 	failed := 0
 	for _, rule := range loaded {
+		if rule.Imported() && len(rule.Tests.Fires)+len(rule.Tests.Silent) == 0 {
+			w.Printf("NONE  %s (imported rule, it has no test lines)\n", rule.ID)
+			continue
+		}
 		if testErr := detect.RunTests(cmd.Context(), rule); testErr != nil {
 			failed++
 			w.Printf("FAIL  %s\n%v\n", rule.ID, testErr)
@@ -195,4 +233,26 @@ func runRulesRun(cmd *cobra.Command, _ []string) (err error) {
 	w.Printf("Checked %d events from the last %s against %d rules.\n", examined, rulesRunSince, len(loaded))
 	w.Printf("New alerts: %d. Run 'ravnd alerts list -o table' to see them.\n", after-before)
 	return nil
+}
+
+func runRulesReload(cmd *cobra.Command, _ []string) (err error) {
+	report, err := askControl(cmd.Context(), http.MethodPost, controlReloadPath)
+	if err != nil {
+		return err
+	}
+	status := report.Status
+	if status.Error != "" {
+		return fmt.Errorf("the server keeps its %d rules, because the new set has problems:\n%s", status.Rules, status.Error)
+	}
+	w := textout.New(cmd.OutOrStdout())
+	defer closer.JoinFunc(&err, w.Close, "output")
+	w.Printf("The running server now uses %d rules.\n", status.Rules)
+	return nil
+}
+
+func ruleOrigin(r detect.Rule) string {
+	if r.Imported() {
+		return r.Origin
+	}
+	return "ravnd"
 }

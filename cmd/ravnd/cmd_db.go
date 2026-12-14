@@ -64,6 +64,10 @@ This starts one HTTPS server on --port (default 8080) with:
   - GET  /api/v1/status        server status (needs an agent token)
   - GET  /health               health check
 
+Your own detection rules are read from --rules-dir, or from the rules folder
+next to the database when it exists. 'ravnd rules reload' makes the running
+server read them again without a restart.
+
 TLS is on by default. Agents pin the certificate fingerprint that is shown
 at start-up and by 'ravnd tls fingerprint'. Use --no-tls only for local
 debugging.`,
@@ -107,10 +111,11 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 	w.Printf("  Detection rules: %d\n", len(loaded))
 
 	app := NewApp(provider, AppConfig{
-		Port:   startPort,
-		Logger: log.New(cmd.OutOrStdout(), "", 0),
-		TLS:    tlsConfig,
-		Rules:  loaded,
+		Port:      startPort,
+		Logger:    log.New(cmd.OutOrStdout(), "", 0),
+		TLS:       tlsConfig,
+		Rules:     loaded,
+		LoadRules: rulesLoader(),
 	})
 
 	if err := app.Start(ctx); err != nil {
@@ -118,6 +123,13 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 	}
 	if err := writeListenPort(startPort); err != nil {
 		w.Printf("Warning: %v\n", err)
+	}
+	serverLog := log.New(cmd.OutOrStdout(), "", 0)
+	defer serveReloadSignals(ctx, app, serverLog)()
+	if stopControl, err := serveControl(app, serverLog); err != nil {
+		w.Printf("Warning: %v\n", err)
+	} else {
+		defer stopControl()
 	}
 
 	w.Println("Ravnd started successfully!")

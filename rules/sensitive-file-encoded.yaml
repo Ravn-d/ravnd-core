@@ -1,0 +1,25 @@
+id: sensitive-file-encoded
+version: 1
+title: A password or key file was encoded
+description: >
+  A tool that turns data into text, such as xxd or base64, read a file with
+  accounts, passwords or keys. An attacker encodes such a file to send it out
+  through a channel that carries only text.
+severity: medium
+kind: match
+match:
+  class_uid: 1007
+  process: [xxd, base64, base32, od, hexdump, openssl]
+  command_line:
+    contains: ["/etc/passwd", "/etc/shadow", "/etc/sudoers", "id_rsa", "id_ed25519", "id_ecdsa"]
+tests:
+  fires:
+    - name: the operator turns /etc/passwd into hex
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.618:229): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4da720 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26180 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="xxd" exe="/usr/bin/xxd" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.618:229): argc=3 a0="xxd" a1="-p" a2="/etc/passwd" type=CWD msg=audit(1797270419.618:229): cwd="/home/operator"'
+  silent:
+    - name: the operator encodes the host name file
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.778:241): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dfee0 a1=55ab4dff00 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26193 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="base64" exe="/usr/bin/base64" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.778:241): argc=2 a0="base64" a1="/etc/hostname" type=CWD msg=audit(1797270419.778:241): cwd="/home/operator"'
