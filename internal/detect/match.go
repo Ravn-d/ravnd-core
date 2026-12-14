@@ -17,17 +17,18 @@ func (r Rule) Matches(ev logparse.Event) bool {
 func (m Match) matches(ev logparse.Event) bool {
 	return anyInt(m.ClassUID, ev.ClassUID) &&
 		anyInt(m.StatusID, ev.StatusID) &&
-		anyString(m.Process, ev.ProcessName) &&
-		anyString(m.User, ev.Username) &&
-		anyString(m.Host, ev.Host) &&
-		anyString(m.SourceIP, ev.SourceIP) &&
+		m.Process.matches(ev.ProcessName) &&
+		m.User.matches(ev.Username) &&
+		m.Host.matches(ev.Host) &&
+		m.SourceIP.matches(ev.SourceIP) &&
+		m.CommandLine.matches(ev.CommandLine) &&
 		containsAny(m.MessageContains, ev.Message) &&
 		m.parsedMatches(ev.Parsed)
 }
 
 func (m Match) parsedMatches(parsed map[string]string) bool {
 	for key, wanted := range m.Parsed {
-		if !anyString(wanted, parsed[key]) {
+		if !wanted.matches(parsed[key]) {
 			return false
 		}
 	}
@@ -35,10 +36,6 @@ func (m Match) parsedMatches(parsed map[string]string) bool {
 }
 
 func anyInt(wanted Ints, got int) bool {
-	return len(wanted) == 0 || slices.Contains(wanted, got)
-}
-
-func anyString(wanted Strings, got string) bool {
 	return len(wanted) == 0 || slices.Contains(wanted, got)
 }
 

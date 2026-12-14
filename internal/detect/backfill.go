@@ -44,7 +44,8 @@ func Backfill(ctx context.Context, db *sql.DB, rules []Rule, since time.Time) (e
 func storedEvents(ctx context.Context, tx *sql.Tx, since time.Time, offset int) (events []ingest.StoredEvent, err error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, timestamp, COALESCE(host, ''), COALESCE(agent_id, ''), severity_id, class_uid, status_id,
-			message, COALESCE(username, ''), COALESCE(source_ip, ''), COALESCE(process_name, ''), COALESCE(parsed_data, '{}')
+			message, COALESCE(username, ''), COALESCE(source_ip, ''), COALESCE(process_name, ''), COALESCE(command_line, ''),
+			COALESCE(parsed_data, '{}')
 		FROM log_events WHERE timestamp >= ?
 		ORDER BY timestamp, id LIMIT ? OFFSET ?`, since.UTC(), backfillPage, offset)
 	if err != nil {
@@ -56,7 +57,7 @@ func storedEvents(ctx context.Context, tx *sql.Tx, since time.Time, offset int) 
 		var parsed string
 		ev := &stored.Event
 		if err := rows.Scan(&stored.ID, &ev.Timestamp, &ev.Host, &ev.AgentID, &ev.SeverityID, &ev.ClassUID, &ev.StatusID,
-			&ev.Message, &ev.Username, &ev.SourceIP, &ev.ProcessName, &parsed); err != nil {
+			&ev.Message, &ev.Username, &ev.SourceIP, &ev.ProcessName, &ev.CommandLine, &parsed); err != nil {
 			return nil, fmt.Errorf("read stored event: %w", err)
 		}
 		ev.Parsed = map[string]string{}

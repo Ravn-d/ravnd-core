@@ -69,7 +69,7 @@ func TestLoadReadsValidRules(t *testing.T) {
 	if brute.Kind != detect.KindThreshold || brute.Threshold.Count != 5 || brute.Threshold.Within.Std() != 5*time.Minute {
 		t.Errorf("threshold not read: %+v", brute.Threshold)
 	}
-	if len(brute.Match.Process) != 2 || len(brute.Match.ClassUID) != 1 || brute.Match.ClassUID[0] != 3002 {
+	if len(brute.Match.Process.Equals) != 2 || len(brute.Match.ClassUID) != 1 || brute.Match.ClassUID[0] != 3002 {
 		t.Errorf("a field accepts one value or a list; got %+v", brute.Match)
 	}
 	if brute.Source != "test" {
