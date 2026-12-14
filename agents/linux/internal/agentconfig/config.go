@@ -17,6 +17,7 @@ const (
 	KindAudit    = "auditd"
 
 	DefaultAuditLog = "/var/log/audit/audit.log"
+	ProgramsMark    = "/etc/ravnd/record-programs"
 )
 
 type Source struct {
@@ -104,8 +105,23 @@ func (c Config) ResolvedSources() []Source {
 	sources := c.Sources
 	if len(sources) == 0 {
 		sources = []Source{c.authSource()}
+		if c.recordsPrograms() {
+			sources = append(sources, Source{Kind: KindAudit})
+		}
 	}
 	return append(append([]Source{}, sources...), c.ExtraSources...)
+}
+
+func (c Config) recordsPrograms() bool {
+	for _, s := range c.ExtraSources {
+		if s.Kind == KindAudit {
+			return false
+		}
+	}
+	if _, err := os.Stat(ProgramsMark); err != nil {
+		return false
+	}
+	return readable(DefaultAuditLog)
 }
 
 func (c Config) authSource() Source {

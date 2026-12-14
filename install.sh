@@ -5,6 +5,10 @@ REPO="Ravn-d/ravnd-core"
 BASE_URL="${RAVND_BASE_URL:-https://github.com/$REPO/releases}"
 INSTALL_DIR="${RAVND_INSTALL_DIR:-/usr/local/bin}"
 VERSION="${RAVND_VERSION:-}"
+TAG=""
+WANT_PROGRAMS="no"
+AUDIT_RULES="/etc/audit/rules.d/ravnd.rules"
+PROGRAMS_MARK="/etc/ravnd/record-programs"
 PORT="${RAVND_PORT:-8080}"
 SERVER_USER="ravnd"
 DATA_DIR="/var/lib/ravnd"
@@ -160,12 +164,17 @@ Usage:
                              start it. The server prints this whole line: sudo ravnd agent enroll
   install.sh agent --agent-id NAME ...   Use NAME for this host instead of its host name.
   install.sh agent           Install the Linux agent only. It does not start.
+  install.sh agent --programs ...   Also record each program that starts on this host. This
+                             installs auditd when it is missing, and adds one audit rule.
+  install.sh update          Show the installed version and the newest version, and ask
+                             before it installs the newest one. Data and config stay.
   install.sh uninstall       Remove the programs and services. Data and config stay.
   install.sh uninstall --purge   Also remove the data, the config and the service users.
   install.sh --help          Show this text.
 
 Settings (environment variables):
   RAVND_VERSION       Install this version, for example 0.4.0. Default: the latest release.
+                      "nightly" is the build of last night from the main branch.
   RAVND_INSTALL_DIR   Where to put the program. Default: /usr/local/bin.
   RAVND_PORT          The port of the server service. Default: 8080, or the next free port.
   RAVND_KEEP          The same as --keep.
@@ -272,7 +281,7 @@ draw_bar() {
 }
 
 download() {
-	url="$BASE_URL/download/v$VERSION/$1"
+	url="$BASE_URL/download/$TAG/$1"
 	dest="$WORK/$1"
 	step "$2"
 	if [ "$UI_TTY" != yes ]; then
@@ -333,8 +342,7 @@ prepare() {
 	arch="$(detect_arch)"
 	ok "$os/$arch"
 	step "Find release"
-	[ -n "$VERSION" ] || VERSION="$(latest_version)"
-	VERSION="${VERSION#v}"
+	resolve_version
 	ok "$VERSION"
 	WORK="$(mktemp -d)"
 	trap 'rm -rf "$WORK"' EXIT
@@ -937,8 +945,14 @@ install_agent() {
 	as_root install -d -m 0750 -o root -g "$AGENT_USER" "$CONFIG_DIR"
 	ok "$CONFIG_DIR"
 	install_unit
+	[ "$WANT_PROGRAMS" = no ] || setup_programs
 	if [ -n "$JOIN_CODE" ]; then
 		connect_agent
+		return
+	fi
+	if as_root test -f "$CONFIG_DIR/agent.json"; then
+		restart_if_active ravnd-agent
+		say "  ravnd-agent $VERSION is installed. It keeps its connection to the server."
 		return
 	fi
 	cat <<EOF
@@ -1062,12 +1076,130 @@ $RULE
 EOF
 }
 
+resolve_version() {
+	if [ "$VERSION" = nightly ]; then
+		TAG="nightly"
+		VERSION="$(curl -fsSL "$BASE_URL/download/nightly/VERSION" 2>/dev/null | tr -d '[:space:]')"
+		case "$VERSION" in
+			"" | *[!0-9A-Za-z.-]*) fail "could not find a nightly build at $BASE_URL/download/nightly" ;;
+		esac
+		return
+	fi
+	[ -n "$VERSION" ] || VERSION="$(latest_version)"
+	VERSION="${VERSION#v}"
+	TAG="v$VERSION"
+}
+
+installed_version() {
+	[ -x "$INSTALL_DIR/$1" ] || return 0
+	"$INSTALL_DIR/$1" "$2" 2>/dev/null | awk -v n="$3" 'NR == 1 { print $n }'
+}
+
+restart_if_active() {
+	[ "$INSTALL_DIR" = /usr/local/bin ] || return 0
+	command -v systemctl >/dev/null 2>&1 || return 0
+	systemctl is-active --quiet "$1" || return 0
+	get_root
+	step "Restart $1"
+	as_root systemctl restart "$1" || fail "could not restart $1. Look at: journalctl -u $1"
+	ok
+}
+
+update_one() {
+	download "$1" "Download $2"
+	verify "$1" "$2"
+	install_program "$1" "$2"
+	restart_if_active "$2"
+}
+
+update() {
+	banner "update"
+	have_server="$(installed_version ravnd --version 3)"
+	have_agent="$(installed_version ravnd-agent -version 2)"
+	[ -n "$have_server$have_agent" ] || fail "no ravnd program is in $INSTALL_DIR. Install it first; see: install.sh --help"
+	if [ -z "$VERSION" ]; then
+		case "$have_server$have_agent" in
+			*-g*) VERSION="nightly" ;;
+		esac
+	fi
+	prepare
+	printf '\n'
+	[ -z "$have_server" ] || review_line "ravnd" "installed $have_server, newest $VERSION"
+	[ -z "$have_agent" ] || review_line "ravnd-agent" "installed $have_agent, newest $VERSION"
+	printf '\n'
+	if [ "${have_server:-$VERSION}" = "$VERSION" ] && [ "${have_agent:-$VERSION}" = "$VERSION" ]; then
+		say "  This machine has the newest version. Nothing was changed."
+		return
+	fi
+	if can_ask; then
+		ask_yes_no "Install version $VERSION now?" "yes"
+		if [ "$REPLY" = no ]; then
+			say "  Nothing was changed."
+			return
+		fi
+	elif [ "$ASSUME_YES" = no ]; then
+		fail "a newer version is available, and there is no terminal to ask. Run this in a terminal, or give --yes."
+	fi
+	download SHA256SUMS "Download checksums"
+	[ -z "$have_server" ] || [ "$have_server" = "$VERSION" ] || update_one "ravnd_${VERSION}_${os}_${arch}" ravnd
+	[ -z "$have_agent" ] || [ "$have_agent" = "$VERSION" ] || update_one "ravnd-agent_${VERSION}_linux_${arch}" ravnd-agent
+	say "  Version $VERSION is installed. Data and config are the same as before."
+}
+
+install_auditd() {
+	command -v auditctl >/dev/null 2>&1 && return 0
+	step "Install auditd"
+	if command -v apt-get >/dev/null 2>&1; then
+		as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -q auditd >/dev/null 2>&1 ||
+			fail "could not install auditd with apt-get. Install it by hand, then run this again."
+	elif command -v dnf >/dev/null 2>&1; then
+		as_root dnf install -y -q audit >/dev/null 2>&1 ||
+			fail "could not install audit with dnf. Install it by hand, then run this again."
+	else
+		fail "auditd is not installed, and this system has no apt-get or dnf. Install auditd, then run this again."
+	fi
+	ok
+}
+
+setup_programs() {
+	get_root
+	install_auditd
+	step "Record program starts"
+	bits="b64"
+	case "$(uname -m)" in
+		armv6l | armv7l | i386 | i686) bits="b32" ;;
+	esac
+	rule="-a always,exit -F arch=$bits -S execve -k ravnd_exec"
+	printf '%s\n' "$rule" | as_root tee "$AUDIT_RULES" >/dev/null
+	as_root chmod 0640 "$AUDIT_RULES"
+	if command -v augenrules >/dev/null 2>&1; then
+		as_root augenrules --load >/dev/null 2>&1 || true
+	fi
+	if ! as_root auditctl -l 2>/dev/null | grep -q ravnd_exec; then
+		as_root auditctl -a always,exit -F "arch=$bits" -S execve -k ravnd_exec >/dev/null 2>&1 || true
+	fi
+	as_root auditctl -l 2>/dev/null | grep -q ravnd_exec ||
+		fail "the audit rule did not load. Look at: sudo auditctl -l"
+	as_root install -m 0644 /dev/null "$PROGRAMS_MARK"
+	ok "$AUDIT_RULES"
+	if as_root auditctl -l 2>/dev/null | grep -q 'never,task'; then
+		note "This system has the audit rule '-a never,task', which turns the recording of program starts off."
+		note "Remove that rule from /etc/audit/rules.d/, then run: sudo augenrules --load"
+	fi
+	if command -v runuser >/dev/null 2>&1 &&
+		! as_root runuser -u "$AGENT_USER" -- test -r /var/log/audit/audit.log 2>/dev/null; then
+		note "The agent user '$AGENT_USER' cannot read /var/log/audit/audit.log on this system."
+		note "Set 'log_group = $AGENT_USER' in /etc/audit/auditd.conf, then restart auditd."
+	fi
+}
+
 main() {
 	mode="server"
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			-h | --help | help) usage; exit 0 ;;
-			server | agent | uninstall) mode="$1" ;;
+			server | agent | uninstall | update) mode="$1" ;;
+			--programs) WANT_PROGRAMS="yes" ;;
 			--no-service) WANT_SERVICE="no" ;;
 			--no-enroll) WANT_ENROLL="no" ;;
 			-y | --yes) ASSUME_YES="yes" ;;
@@ -1090,6 +1222,7 @@ main() {
 	done
 	case "$mode" in
 		uninstall) uninstall ;;
+		update) update ;;
 		agent) install_agent ;;
 		*) install_server ;;
 	esac
