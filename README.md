@@ -172,6 +172,36 @@ You can also download the files yourself from the
   `1D2A 6B92 766C 2EA3 53C3 7B3D 62D9 6B0D B91C B509`.
 
 
+### Update
+
+Run this on the server and on each host. It shows the installed version and the newest one,
+and it asks before it changes anything. Data and config stay.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh -s update
+```
+
+- ravnd never looks for updates by itself. It makes no connection that you did not start.
+- Without a terminal the command installs nothing, unless you give `--yes`.
+- A machine that runs a nightly build gets the next nightly build. A machine that runs a
+  release gets the next release.
+- A machine that was installed with dnf or apt gets updates from there, with
+  `sudo dnf upgrade` or `sudo apt upgrade`.
+
+### Nightly builds
+
+Each night, the newest code of the `main` branch is built and published as the pre-release
+`nightly`, when it passed the gate. It is the place to try new features before a release.
+It has no dnf or apt packages, and it can have faults that a release does not have.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | RAVND_VERSION=nightly sh
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | RAVND_VERSION=nightly sudo -E sh -s agent --server URL --join CODE --fingerprint FP
+```
+
+A nightly program shows the last release and how far it is from it, for example
+`0.4.0-7-g1a2b3c4`: seven changes after 0.4.0.
+
 ### Uninstall
 
 ```bash
@@ -327,7 +357,19 @@ first time. For example, to also send an nginx access log:
 
 ravnd can record each program that starts on a host: who started it, as which user, and the
 full command line. The data comes from the Linux audit system (auditd), which is part of the
-kernel on most systems. Eleven of the built-in rules use it.
+kernel on most systems. Thirteen of the built-in rules use it.
+
+The quick way is to add `--programs` to the line that installs the agent, or to run this on
+a host that already has the agent:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sudo sh -s agent --programs
+```
+
+It installs auditd when it is missing, adds one audit rule, and restarts the agent. The agent
+then reads the audit log by itself.
+
+To do the same by hand:
 
 **1. Install auditd and tell it to record program starts.**
 
@@ -338,16 +380,20 @@ sudo augenrules --load
 sudo auditctl -l                           # shows the rule
 ```
 
-**2. Add the source to the agent config** (`/etc/ravnd/agent.json`) and restart the agent:
+**2. Tell the agent to read the audit log, and restart it.** Either make the empty file that
+`--programs` makes:
+
+```bash
+sudo touch /etc/ravnd/record-programs
+sudo systemctl restart ravnd-agent
+```
+
+or add the source to the agent config (`/etc/ravnd/agent.json`) and restart the agent:
 
 ```json
 "extra_sources": [
   {"kind": "auditd"}
 ]
-```
-
-```bash
-sudo systemctl restart ravnd-agent
 ```
 
 The agent reads `/var/log/audit/audit.log`; give `"path"` for another file. To keep the amount
@@ -695,7 +741,8 @@ sign-in. The only outside connections it makes are the ones you set up yourself 
   shells, setuid changes, persistence, hidden traces and first-time programs from program runs.
 - The two first-time rules are new. A software update starts programs that are new for a
   host, so these rules can fire after an update. Their severity is low for that reason.
-- Program runs need auditd. The setup is tested on Ubuntu 18.04 (ARM64). On Fedora, RHEL and
+- Program runs need auditd. The setup by hand is tested on Ubuntu 18.04 (ARM64); the
+  `--programs` option of the install script is new. On Fedora, RHEL and
   similar systems you must remove the default `-a never,task` audit rule and let the agent
   read `/var/log/audit/audit.log`, which only root can read there; ravnd does not do this
   for you yet.
@@ -735,8 +782,10 @@ The rules:
 
 - A release is made from `main`, after CI passed there.
 - The README names the new version before the tag is made.
-- A tag is never moved and never used again. A faulty release gets a new release that
-  corrects it.
+- A release is made from code that ran on a real device from a nightly build first. Do not
+  make a release for each change.
+- A version tag is never moved and never used again. A faulty release gets a new release that
+  corrects it. The tag `nightly` is the one exception: it moves each night to the newest build.
 
 ```bash
 make tag TAG=0.4.0          # checks the rules above, then makes the tag v0.4.0 on your machine
