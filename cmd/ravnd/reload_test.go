@@ -242,8 +242,8 @@ func TestRulesReloadCommandTellsTheRunningServer(t *testing.T) {
 
 	b.addRule(t, "ssh-root-password-login.yaml", rootLoginRule)
 	out, err := runRules(t, "reload")
-	if err != nil || !strings.Contains(out, "12 rules") {
-		t.Fatalf("want the server to report 12 rules (it had %d), got %v:\n%s", builtin, err, out)
+	if err != nil || !strings.Contains(out, "23 rules") {
+		t.Fatalf("want the server to report 23 rules (it had %d), got %v:\n%s", builtin, err, out)
 	}
 	if got := len(b.app.detector.Rules()); got != builtin+1 {
 		t.Fatalf("the running server must hold %d rules, has %d", builtin+1, got)
@@ -270,8 +270,8 @@ func TestControlListsTheRulesInUseWithTheirSourceAndTheLastReload(t *testing.T) 
 	if err != nil {
 		t.Fatalf("list rules: %v", err)
 	}
-	if len(report.Rules) != 12 || report.Status.Rules != 12 || report.Status.Error != "" || report.Status.At.IsZero() {
-		t.Fatalf("want 12 rules and a clean status with a time, got %d rules and %+v", len(report.Rules), report.Status)
+	if len(report.Rules) != 23 || report.Status.Rules != 23 || report.Status.Error != "" || report.Status.At.IsZero() {
+		t.Fatalf("want 23 rules and a clean status with a time, got %d rules and %+v", len(report.Rules), report.Status)
 	}
 	var own, builtin ruleInfo
 	for _, rule := range report.Rules {
@@ -295,8 +295,8 @@ func TestControlListsTheRulesInUseWithTheirSourceAndTheLastReload(t *testing.T) 
 	if err != nil {
 		t.Fatalf("reload over the control socket: %v", err)
 	}
-	if failed.Status.Error == "" || !strings.Contains(failed.Status.Error, "never-fires") || len(failed.Rules) != 12 {
-		t.Fatalf("a failed reload must report the problem and still list the 12 rules in use, got %+v", failed.Status)
+	if failed.Status.Error == "" || !strings.Contains(failed.Status.Error, "never-fires") || len(failed.Rules) != 23 {
+		t.Fatalf("a failed reload must report the problem and still list the 23 rules in use, got %+v", failed.Status)
 	}
 	if _, err := askControl(t.Context(), http.MethodGet, "/nothing-here"); err == nil {
 		t.Fatal("an unknown control request must be an error")

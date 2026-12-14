@@ -1,0 +1,26 @@
+id: systemctl-stops-security-service
+version: 1
+title: systemctl used to stop a logging, security or scheduling service
+description: >
+  systemctl stopped, disabled or masked a service that records or blocks
+  activity, or that runs scheduled jobs. An attacker does this to work without
+  being seen.
+severity: high
+kind: match
+match:
+  class_uid: 1007
+  process: systemctl
+  command_line:
+    regex: " (stop|disable|mask|kill) .*\\b(auditd|rsyslog|syslog-ng|systemd-journald|ufw|firewalld|fail2ban|apparmor|ravnd-agent|cron|crond|atd)\\b"
+tests:
+  fires:
+    - name: root stops cron
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.786:245): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da22e80 a1=557da25510 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26195 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="systemctl" exe="/bin/systemctl" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.786:245): argc=3 a0="systemctl" a1="stop" a2="cron" type=CWD msg=audit(1797270419.786:245): cwd="/home/operator"'
+  silent:
+    - name: root starts cron and asks if it runs
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.802:249): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da22d60 a1=557da25510 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26197 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="systemctl" exe="/bin/systemctl" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.802:249): argc=3 a0="systemctl" a1="start" a2="cron" type=CWD msg=audit(1797270419.802:249): cwd="/home/operator"'
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.818:253): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da23310 a1=557da21260 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26200 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="systemctl" exe="/bin/systemctl" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.818:253): argc=3 a0="systemctl" a1="is-active" a2="cron" type=CWD msg=audit(1797270419.818:253): cwd="/home/operator"'

@@ -1,0 +1,27 @@
+id: program-made-setuid
+version: 1
+title: A program was made setuid or setgid
+description: >
+  chmod gave a file the setuid or setgid bit. The file then runs with the
+  rights of its owner, whoever starts it. An attacker uses this to keep root
+  rights.
+severity: high
+kind: match
+match:
+  class_uid: 1007
+  process: chmod
+  command_line:
+    regex: " ([ugoa]*[+=][rwxXt]*s[rwxXt]*|0?[2467][0-7]{3}) "
+tests:
+  fires:
+    - name: the operator sets the setuid bit with a number and with letters
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.578:222): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dda80 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26173 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="chmod" exe="/bin/chmod" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.578:222): argc=3 a0="chmod" a1="4755" a2="/tmp/ravnd-lab-tech/tool" type=CWD msg=audit(1797270419.578:222): cwd="/home/operator"'
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.582:223): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dc2a0 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26174 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="chmod" exe="/bin/chmod" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.582:223): argc=3 a0="chmod" a1="u+s" a2="/tmp/ravnd-lab-tech/tool" type=CWD msg=audit(1797270419.582:223): cwd="/home/operator"'
+  silent:
+    - name: normal permission changes
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.750:238): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dcc30 a1=55ab4da920 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26190 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="chmod" exe="/bin/chmod" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.750:238): argc=3 a0="chmod" a1="600" a2="/tmp/ravnd-lab-tech/.ssh/authorized_keys" type=CWD msg=audit(1797270419.750:238): cwd="/home/operator"'
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.402:209): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da24b40 a1=557da24650 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26162 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="chmod" exe="/bin/chmod" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.402:209): argc=3 a0="chmod" a1="644" a2="/tmp/ravnd-lab-tech.sh" type=CWD msg=audit(1797270419.402:209): cwd="/home/operator"'

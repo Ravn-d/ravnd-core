@@ -1,0 +1,25 @@
+id: search-for-setuid-programs
+version: 1
+title: Search for setuid or setgid programs
+description: >
+  find was used to list the programs that run with the rights of their owner.
+  An attacker does this to look for a way to become root. An administrator can
+  do it during a security check.
+severity: low
+kind: match
+match:
+  class_uid: 1007
+  process: find
+  command_line:
+    regex: "-perm [-/]?(u[+=]s|g[+=]s|[2467]000)"
+tests:
+  fires:
+    - name: the operator lists setuid programs
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.542:220): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dc8b0 a1=55ab4d9740 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26171 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="find" exe="/usr/bin/find" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.542:220): argc=6 a0="find" a1="/usr/bin" a2="-maxdepth" a3="1" a4="-perm" a5="-4000" type=CWD msg=audit(1797270419.542:220): cwd="/home/operator"'
+  silent:
+    - name: the operator lists log files
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.746:237): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dffc0 a1=55ab4d9740 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26189 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="find" exe="/usr/bin/find" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.746:237): argc=6 a0="find" a1="/var/log" a2="-maxdepth" a3="1" a4="-name" a5="*.log" type=CWD msg=audit(1797270419.746:237): cwd="/home/operator"'

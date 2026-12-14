@@ -1,0 +1,25 @@
+id: netcat-runs-a-program
+version: 1
+title: netcat started with a program to run
+description: >
+  netcat was started with the option that connects a program to the network
+  connection. With a shell as the program, this is a reverse shell: the
+  attacker types commands on this host from another machine.
+severity: high
+kind: match
+match:
+  class_uid: 1007
+  process: [nc, ncat, netcat, nc.openbsd, nc.traditional]
+  command_line:
+    regex: " (-[A-Za-z]*e|--exec|--sh-exec)[ =]"
+tests:
+  fires:
+    - name: the operator starts nc with -e
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.426:216): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dcb70 a1=55ab4d9740 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26166 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="nc" exe="/bin/nc.openbsd" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.426:216): argc=5 a0="nc" a1="127.0.0.1" a2="9" a3="-e" a4="/bin/true" type=CWD msg=audit(1797270419.426:216): cwd="/home/operator"'
+  silent:
+    - name: the operator checks that a port is open
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.650:233): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dffa0 a1=55ab4d9740 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26185 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="nc" exe="/bin/nc.openbsd" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.650:233): argc=6 a0="nc" a1="-z" a2="-w" a3="1" a4="127.0.0.1" a5="22" type=CWD msg=audit(1797270419.650:233): cwd="/home/operator"'

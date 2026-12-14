@@ -1,0 +1,25 @@
+id: shell-history-removed
+version: 1
+title: Shell history removed or sent to nowhere
+description: >
+  The file that keeps the commands of a user was deleted, emptied or replaced
+  by a link. An attacker does this to hide the commands that were run.
+severity: medium
+kind: match
+match:
+  class_uid: 1007
+  process: [rm, shred, truncate, unlink, ln]
+  command_line:
+    contains: [".bash_history", ".zsh_history", ".sh_history"]
+tests:
+  fires:
+    - name: the operator deletes the history and links it to /dev/null
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.586:224): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dda60 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26175 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="rm" exe="/bin/rm" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.586:224): argc=3 a0="rm" a1="-f" a2="/tmp/ravnd-lab-tech/.bash_history" type=CWD msg=audit(1797270419.586:224): cwd="/home/operator"'
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.586:225): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dccf0 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26176 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="ln" exe="/bin/ln" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.586:225): argc=4 a0="ln" a1="-sf" a2="/dev/null" a3="/tmp/ravnd-lab-tech/.bash_history" type=CWD msg=audit(1797270419.586:225): cwd="/home/operator"'
+  silent:
+    - name: the operator reads the history
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.782:242): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dffc0 a1=55ab4ded10 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26194 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="cat" exe="/bin/cat" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.782:242): argc=2 a0="cat" a1="/tmp/ravnd-lab-tech/.bash_history" type=CWD msg=audit(1797270419.782:242): cwd="/home/operator"'

@@ -1,0 +1,26 @@
+id: python-spawns-a-terminal
+version: 1
+title: Python used to open a terminal for a shell
+description: >
+  Python was started with a one-line program that opens a terminal with the
+  pty module. An attacker does this to turn a simple remote shell into a full
+  terminal.
+severity: medium
+kind: match
+match:
+  class_uid: 1007
+  process:
+    regex: "^python[0-9.]*$"
+  command_line:
+    contains_all: ["pty", "spawn"]
+tests:
+  fires:
+    - name: the operator opens a terminal with the pty module
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.438:218): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dbd90 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26169 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="python3" exe="/usr/bin/python3.6" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.438:218): argc=3 a0="python3" a1="-c" a2=696D706F7274207074793B207074792E737061776E28222F62696E2F747275652229 type=CWD msg=audit(1797270419.438:218): cwd="/home/operator"'
+  silent:
+    - name: the operator prints a number with Python
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.658:236): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dda60 a1=55ab4df690 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26188 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="python3" exe="/usr/bin/python3.6" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.658:236): argc=3 a0="python3" a1="-c" a2="print(1)" type=CWD msg=audit(1797270419.658:236): cwd="/home/operator"'

@@ -1,0 +1,24 @@
+id: shell-connected-to-network
+version: 1
+title: Shell connected to a network address
+description: >
+  A shell command sends the input and output of a shell to /dev/tcp or
+  /dev/udp. That is a reverse shell made with bash alone, with no extra tool.
+severity: high
+kind: match
+match:
+  class_uid: 1007
+  command_line:
+    contains: ["/dev/tcp/", "/dev/udp/"]
+    regex: "(sh -i|0>&1|0<&1|<&[0-9]+|exec [0-9]+<>)"
+tests:
+  fires:
+    - name: the operator opens an interactive bash to an address
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.434:217): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dcc30 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26167 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="bash" exe="/bin/bash" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.434:217): argc=3 a0="bash" a1="-c" a2=62617368202D69203E26202F6465762F7463702F3132372E302E302E312F3920303E2631 type=CWD msg=audit(1797270419.434:217): cwd="/home/operator"'
+  silent:
+    - name: the operator writes a word to no file
+      collector: auditd
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.654:235): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4da570 a1=55ab4dfbf0 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26187 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="bash" exe="/bin/bash" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.654:235): argc=3 a0="bash" a1="-c" a2=6563686F206F6B203E202F6465762F6E756C6C'
