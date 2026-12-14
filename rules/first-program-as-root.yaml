@@ -1,0 +1,34 @@
+id: first-program-as-root
+version: 1
+title: A program ran as root for the first time on this host
+description: >
+  ravnd learns for seven days which programs run as root on each host,
+  from people and from services. After that, it raises this alert when a
+  program that never ran as root on this host does so. A software update
+  can cause it. So can an attacker who became root.
+severity: low
+kind: first_seen
+match:
+  class_uid: 1007
+  status_id: 1
+  user: root
+group_by: [host]
+first_seen:
+  field: parsed.exe
+  learn: 7d
+tests:
+  fires:
+    - name: root, who only ran ls before, stops a service with systemctl
+      collector: auditd
+      known:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.830:254): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da23190 a1=557da227f0 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26201 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="ls" exe="/bin/ls" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.830:254): argc=2 a0="ls" a1="/etc/sudoers.d" type=CWD msg=audit(1797270419.830:254): cwd="/home/operator"'
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.786:245): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da22e80 a1=557da25510 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26195 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="systemctl" exe="/bin/systemctl" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.786:245): argc=3 a0="systemctl" a1="stop" a2="cron" type=CWD msg=audit(1797270419.786:245): cwd="/home/operator"'
+  silent:
+    - name: root runs systemctl again, with other arguments
+      collector: auditd
+      known:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.786:245): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da22e80 a1=557da25510 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26195 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="systemctl" exe="/bin/systemctl" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.786:245): argc=3 a0="systemctl" a1="stop" a2="cron" type=CWD msg=audit(1797270419.786:245): cwd="/home/operator"'
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.802:249): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da22d60 a1=557da25510 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26197 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="systemctl" exe="/bin/systemctl" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.802:249): argc=3 a0="systemctl" a1="start" a2="cron" type=CWD msg=audit(1797270419.802:249): cwd="/home/operator"'
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.818:253): arch=c00000b7 syscall=221 success=yes exit=0 a0=557da23310 a1=557da21260 a2=557da1feb0 a3=7f958ab7a8 items=2 ppid=26145 pid=26200 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts1 ses=4294967295 comm="systemctl" exe="/bin/systemctl" key="ravnd_exec" UID="root" EUID="root" type=EXECVE msg=audit(1797270419.818:253): argc=3 a0="systemctl" a1="is-active" a2="cron" type=CWD msg=audit(1797270419.818:253): cwd="/home/operator"'
