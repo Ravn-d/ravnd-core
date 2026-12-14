@@ -93,6 +93,14 @@ func openSource(ctx context.Context, stateDir string, s agentconfig.Source) (sou
 	if s.Kind == agentconfig.KindJournald {
 		return source.NewJournal(ctx, stateDir, source.AuthMatches, source.ExecJournalctl)
 	}
+	if s.Kind == agentconfig.KindAudit {
+		path := s.Path
+		if path == "" {
+			path = agentconfig.DefaultAuditLog
+		}
+		return source.NewAudit(path, stateDir, s.FromStart)
+	}
+
 	collector := s.Collector
 	if collector == "" {
 		collector = "file_monitor"
