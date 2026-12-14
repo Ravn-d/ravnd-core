@@ -3,6 +3,7 @@ package source
 import (
 	"fmt"
 	"os"
+	"os/user"
 	"regexp"
 	"strings"
 	"time"
@@ -16,6 +17,20 @@ const (
 	auditSettle        = time.Second
 )
 
+const auditMaxArg = 1024
+
+var (
+	auditPiece   = regexp.MustCompile(`^a\d+\[(\d+)\]=`)
+	auditUserIDs = regexp.MustCompile(` (auid|uid|euid)=(\d+)`)
+)
+
+var auditExecCalls = []string{
+	"arch=c000003e syscall=59 ",
+	"arch=c00000b7 syscall=221 ",
+	"arch=40000028 syscall=11 ",
+	"arch=40000003 syscall=11 ",
+}
+
 type auditHold struct {
 	inode uint64
 	start int64
@@ -25,8 +40,9 @@ type auditHold struct {
 
 type Audit struct {
 	*File
-	host string
-	held auditHold
+	host  string
+	held  auditHold
+	names map[string]string
 }
 
 type auditGroup struct {
@@ -43,8 +59,7 @@ func NewAudit(path, stateDir string, fromStart bool) (*Audit, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the host name: %w", err)
 	}
-	return &Audit{File: file, host: host}, nil
-
+	return &Audit{File: file, host: host, names: map[string]string{}}, nil
 }
 
 func (a *Audit) Name() string {
@@ -83,11 +98,45 @@ func (a *Audit) join(g auditGroup) Record {
 		if run && (strings.HasPrefix(body, "type=PATH ") || strings.HasPrefix(body, "type=PROCTITLE ")) {
 			continue
 		}
-		parts = append(parts, body)
+		parts = append(parts, a.shape(body))
 	}
 	joined := g.lines[0]
 	joined.Message = strings.Join(parts, " ")
 	return joined
+}
+
+func (a *Audit) shape(body string) string {
+	switch {
+	case strings.HasPrefix(body, "type=EXECVE "):
+		return shortenExec(body)
+	case strings.HasPrefix(body, "type=SYSCALL "):
+		return a.addNames(body)
+	}
+	return body
+}
+
+func (a *Audit) addNames(body string) string {
+	if strings.Contains(body, ` UID="`) {
+		return body
+	}
+	for _, m := range auditUserIDs.FindAllStringSubmatch(body, -1) {
+		if name := a.userName(m[2]); name != "" {
+			body += " " + strings.ToUpper(m[1]) + `="` + name + `"`
+		}
+	}
+	return body
+}
+
+func (a *Audit) userName(id string) string {
+	if name, ok := a.names[id]; ok {
+		return name
+	}
+	found, err := user.LookupId(id)
+	if err != nil {
+		return ""
+	}
+	a.names[id] = found.Username
+	return found.Username
 }
 
 func splitNode(line string) (string, string) {
@@ -108,9 +157,27 @@ func (a *Audit) Read(room int) ([]Record, error) {
 	}
 	records := make([]Record, 0, ready)
 	for _, g := range groups[:ready] {
+		if missingProgram(g) {
+			continue
+		}
 		records = append(records, a.join(g))
 	}
 	return records, err
+}
+
+func missingProgram(g auditGroup) bool {
+	for _, line := range g.lines {
+		_, body := splitNode(line.Message)
+		if !strings.HasPrefix(body, "type=SYSCALL ") {
+			continue
+		}
+		for _, call := range auditExecCalls {
+			if strings.Contains(body, call+"success=no exit=-2 ") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (a *Audit) complete(groups []auditGroup, full bool) int {
@@ -135,4 +202,33 @@ func (a *Audit) complete(groups []auditGroup, full bool) int {
 
 func (h auditHold) same(other auditHold) bool {
 	return h.inode == other.inode && h.start == other.start && h.end == other.end
+}
+
+func shortenExec(body string) string {
+	tokens := strings.Fields(strings.TrimRight(body, "\x1d"))
+	kept := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		if m := auditPiece.FindStringSubmatch(token); m != nil && m[1] != "0" {
+			continue
+		}
+		kept = append(kept, shortenArg(token))
+	}
+	return strings.Join(kept, " ")
+}
+
+func shortenArg(token string) string {
+	key, value, ok := strings.Cut(token, "=")
+	if !ok || !strings.HasPrefix(key, "a") {
+		return token
+	}
+	if strings.HasPrefix(value, `"`) {
+		if len(value) <= auditMaxArg+2 {
+			return token
+		}
+		return key + "=" + value[:auditMaxArg+1] + `..."`
+	}
+	if len(value) <= 2*auditMaxArg {
+		return token
+	}
+	return key + "=" + value[:2*auditMaxArg] + "2E2E2E"
 }
