@@ -165,7 +165,7 @@ Usage:
   install.sh --help          Show this text.
 
 Settings (environment variables):
-  RAVND_VERSION       Install this version, for example 0.1.0. Default: the latest release.
+  RAVND_VERSION       Install this version, for example 0.4.0. Default: the latest release.
   RAVND_INSTALL_DIR   Where to put the program. Default: /usr/local/bin.
   RAVND_PORT          The port of the server service. Default: 8080, or the next free port.
   RAVND_KEEP          The same as --keep.
