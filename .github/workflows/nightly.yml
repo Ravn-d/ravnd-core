@@ -1,0 +1,70 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    name: Build and publish the nightly build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Find out if main changed since the last nightly build
+        id: changed
+        run: |
+          last="$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)"
+          if [ "$last" = "$(git rev-parse HEAD)" ]; then
+            echo "main is the same as the last nightly build. Nothing to do."
+            echo "build=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.changed.outputs.build == 'yes'
+        with:
+          go-version-file: go.mod
+
+      - name: Install golangci-lint and govulncheck
+        if: steps.changed.outputs.build == 'yes'
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+
+      - name: Run gate
+        if: steps.changed.outputs.build == 'yes'
+        run: make check
+
+      - name: Build the programs
+        if: steps.changed.outputs.build == 'yes'
+        id: build
+        run: |
+          version="$(git describe --tags --match 'v*' | sed 's/^v//')"
+          make dist VERSION="$version"
+          printf '%s\n' "$version" > dist/VERSION
+          (cd dist && sha256sum ravnd* > SHA256SUMS)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Publish as the pre-release "nightly"
+        if: steps.changed.outputs.build == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          gh release delete nightly --cleanup-tag --yes || true
+          gh release create nightly dist/* \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "ravnd nightly $VERSION" \
+            --notes "The build of last night from the main branch, commit $GITHUB_SHA. It passed the gate. It is not a release: it has no packages, and it can have faults that a release does not have. Install it with RAVND_VERSION=nightly and the install script."
