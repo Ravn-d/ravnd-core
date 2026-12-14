@@ -1,9 +1,9 @@
 # ravnd-core: Build and development targets
 
-.PHONY: all check fmt lint test test-integration vuln build build-node build-agent dist packages test-mcp \
+.PHONY: all check fmt lint test test-integration vuln build build-node build-agent dist packages tag test-mcp \
        test-coverage test-coverage-func clean
 
-VERSION ?= 0.1.0
+VERSION ?= $(shell git describe --tags --match 'v*' --dirty 2>/dev/null | sed 's/^v//' | grep . || echo dev)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS = -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.buildDate=$(BUILD_DATE)
@@ -107,6 +107,20 @@ test-coverage-func:
 	@echo "Running tests with function coverage..."
 	go test -v -timeout $(TEST_TIMEOUT) -coverprofile=$(COVERAGE_OUT) ./...
 	go tool cover -func=$(COVERAGE_OUT)
+
+tag:
+	@test -n "$(TAG)" || { echo "Give the new version, for example: make tag TAG=0.4.0"; exit 1; }
+	@echo "$(TAG)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "TAG must be three numbers, for example 0.4.0"; exit 1; }
+	@test "$$(git branch --show-current)" = main || { echo "Switch to main first: a release is always made from main."; exit 1; }
+	@test -z "$$(git status --porcelain)" || { echo "The working tree has changes. Commit them or remove them first."; exit 1; }
+	@upstream=$$(git rev-parse --abbrev-ref 'main@{upstream}') && git fetch -q "$${upstream%%/*}" && \
+		test "$$(git rev-parse main)" = "$$(git rev-parse "$$upstream")" || { echo "main is not the same as GitHub. Push or pull first."; exit 1; }
+	@! git rev-parse -q --verify "refs/tags/v$(TAG)" >/dev/null || { echo "The tag v$(TAG) exists. A tag is never moved or used again."; exit 1; }
+	@last=$$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//'); \
+		test "$$(printf '%s\n%s\n' "$$last" "$(TAG)" | sort -V | tail -n 1)" = "$(TAG)" || { echo "$(TAG) is not newer than the last release, $$last."; exit 1; }
+	@grep -q "latest release is v$(TAG)" README.md || { echo "README.md does not name v$(TAG) as the latest release. Change it and commit first."; exit 1; }
+	git tag "v$(TAG)"
+	@upstream=$$(git rev-parse --abbrev-ref 'main@{upstream}'); echo "The tag v$(TAG) is made on this machine. To start the release, run: git push $${upstream%%/*} v$(TAG)"
 
 clean:
 	rm -rf bin/* dist/*
