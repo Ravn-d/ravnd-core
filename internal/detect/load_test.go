@@ -86,7 +86,7 @@ func TestLoadRefusesBadRules(t *testing.T) {
 		"bad id":                 {strings.Replace(validMatch, "id: sudo-not-in-sudoers", "id: Sudo Refused", 1), "lower-case words"},
 		"missing version":        {strings.Replace(validMatch, "version: 1\n", "", 1), "version must be 1 or more"},
 		"unknown severity":       {strings.Replace(validMatch, "severity: medium", "severity: scary", 1), "must be one of info, low, medium, high, critical"},
-		"unknown kind":           {strings.Replace(validMatch, "kind: match", "kind: sequence", 1), "must be match or threshold"},
+		"unknown kind":           {strings.Replace(validMatch, "kind: match", "kind: sequence", 1), "must be match, threshold or first_seen"},
 		"empty match":            {strings.Replace(validMatch, "  class_uid: 3003\n  status_id: 2\n  process: sudo\n", "  {}\n", 1), "fire on every event"},
 		"no silent test":         {validMatch[:strings.Index(validMatch, "  silent:")], "tests.silent is empty"},
 		"no fires test":          {strings.Replace(validMatch, "  fires:\n    - lines: [\"Dec  7 10:07:30 web01 sudo:    alice : user NOT in sudoers ; TTY=pts/1 ; PWD=/home/alice ; USER=root ; COMMAND=/bin/bash\"]\n", "", 1), "tests.fires is empty"},

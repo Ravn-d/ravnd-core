@@ -45,6 +45,7 @@ func (r Rule) Validate() error {
 	}
 	problems = append(problems, r.validateKind()...)
 	problems = append(problems, r.Tests.validate(r.Imported())...)
+	problems = append(problems, r.validateKnownLines()...)
 
 	if len(problems) == 0 {
 		return nil
@@ -55,15 +56,56 @@ func (r Rule) Validate() error {
 func (r Rule) validateKind() []error {
 	switch r.Kind {
 	case KindMatch:
-		if r.Threshold != nil {
-			return []error{errors.New("a match rule cannot have a threshold; set kind to threshold")}
-		}
-		return nil
+		return r.validateMatchKind()
 	case KindThreshold:
+		if r.FirstSeen != nil {
+			return []error{errors.New("a threshold rule cannot have first_seen; set kind to first_seen")}
+		}
 		return r.validateThreshold()
+	case KindFirstSeen:
+		return r.validateFirstSeen()
 	default:
-		return []error{fmt.Errorf("kind %q must be match or threshold", r.Kind)}
+		return []error{fmt.Errorf("kind %q must be match, threshold or first_seen", r.Kind)}
 	}
+}
+
+func (r Rule) validateMatchKind() []error {
+	if r.Threshold != nil {
+		return []error{errors.New("a match rule cannot have a threshold; set kind to threshold")}
+	}
+	if r.FirstSeen != nil {
+		return []error{errors.New("a match rule cannot have first_seen; set kind to first_seen")}
+	}
+	return nil
+}
+
+func (r Rule) validateFirstSeen() []error {
+	var problems []error
+	if r.Threshold != nil {
+		problems = append(problems, errors.New("a first_seen rule cannot have a threshold"))
+	}
+	if r.FirstSeen == nil {
+		return append(problems, errors.New("a first_seen rule needs first_seen with field and learn"))
+	}
+	field := r.FirstSeen.Field
+	if !slices.Contains(groupFields, field) && !isParsedField(field) {
+		problems = append(problems, fmt.Errorf("first_seen.field %q must be one of %s, or parsed.<name>", field, strings.Join(groupFields, ", ")))
+	}
+	if slices.Contains(r.GroupBy, field) {
+		problems = append(problems, fmt.Errorf("first_seen.field %q is also in group_by, so no value could ever be new", field))
+	}
+	if r.FirstSeen.Learn.Std() < 0 {
+		problems = append(problems, errors.New("first_seen.learn must be zero or a positive duration such as 7d"))
+	}
+	if len(r.GroupBy) == 0 {
+		problems = append(problems, errors.New("a first_seen rule needs group_by, so that ravnd knows for whom a value is new"))
+	}
+	return problems
+}
+
+func isParsedField(field string) bool {
+	name, parsed := strings.CutPrefix(field, "parsed.")
+	return parsed && name != ""
 }
 
 func (r Rule) validateThreshold() []error {
@@ -131,4 +173,16 @@ func (r Rule) validateBlocks() []error {
 		}
 	}
 	return problems
+}
+
+func (r Rule) validateKnownLines() []error {
+	if r.Kind == KindFirstSeen {
+		return nil
+	}
+	for _, c := range append(append([]TestCase{}, r.Tests.Fires...), r.Tests.Silent...) {
+		if len(c.Known) > 0 {
+			return []error{errors.New("only a first_seen rule can have known lines in a test")}
+		}
+	}
+	return nil
 }

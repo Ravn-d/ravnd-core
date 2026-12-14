@@ -1,0 +1,34 @@
+id: first-program-for-user
+version: 1
+title: A user ran a program for the first time on this host
+description: >
+  ravnd learns for seven days which programs each user runs on each host.
+  After that, it raises this alert when a user runs a program that this user
+  never ran on this host before. A new tool is often normal. It is also the
+  first thing an attacker does with a stolen account.
+severity: low
+kind: first_seen
+match:
+  class_uid: 1007
+  status_id: 1
+none_of:
+  - user: root
+group_by: [host, user]
+first_seen:
+  field: parsed.exe
+  learn: 7d
+tests:
+  fires:
+    - name: the operator, who only used chmod before, starts nc
+      collector: auditd
+      known:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.578:222): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dda80 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26173 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="chmod" exe="/bin/chmod" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.578:222): argc=3 a0="chmod" a1="4755" a2="/tmp/ravnd-lab-tech/tool" type=CWD msg=audit(1797270419.578:222): cwd="/home/operator"'
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.426:216): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dcb70 a1=55ab4d9740 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26166 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="nc" exe="/bin/nc.openbsd" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.426:216): argc=5 a0="nc" a1="127.0.0.1" a2="9" a3="-e" a4="/bin/true" type=CWD msg=audit(1797270419.426:216): cwd="/home/operator"'
+  silent:
+    - name: the operator uses chmod again, with other arguments
+      collector: auditd
+      known:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.578:222): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dda80 a1=55ab4d9260 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26173 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="chmod" exe="/bin/chmod" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.578:222): argc=3 a0="chmod" a1="4755" a2="/tmp/ravnd-lab-tech/tool" type=CWD msg=audit(1797270419.578:222): cwd="/home/operator"'
+      lines:
+        - 'node=jetson01 type=SYSCALL msg=audit(1797270419.750:238): arch=c00000b7 syscall=221 success=yes exit=0 a0=55ab4dcc30 a1=55ab4da920 a2=55ab4d7eb0 a3=7f9c9df7a8 items=2 ppid=26164 pid=26190 auid=4294967295 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts1 ses=4294967295 comm="chmod" exe="/bin/chmod" key="ravnd_exec" UID="operator" EUID="operator" type=EXECVE msg=audit(1797270419.750:238): argc=3 a0="chmod" a1="600" a2="/tmp/ravnd-lab-tech/.ssh/authorized_keys" type=CWD msg=audit(1797270419.750:238): cwd="/home/operator"'

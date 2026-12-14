@@ -69,6 +69,9 @@ func containsAny(wanted Strings, text string) bool {
 }
 
 func fieldValue(ev logparse.Event, field string) string {
+	if name, parsed := strings.CutPrefix(field, "parsed."); parsed {
+		return ev.Parsed[name]
+	}
 	switch field {
 	case "agent_id":
 		return ev.AgentID

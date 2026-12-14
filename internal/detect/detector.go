@@ -18,6 +18,7 @@ type Detector struct {
 	rules    *atomic.Pointer[[]Rule]
 	now      func() time.Time
 	announce bool
+	learn    learnMode
 }
 
 func NewDetector(rules []Rule) *Detector {
@@ -28,7 +29,7 @@ func NewDetector(rules []Rule) *Detector {
 
 func (d *Detector) Quiet() *Detector {
 	quiet := NewDetector(d.Rules())
-	quiet.now, quiet.announce = d.now, false
+	quiet.now, quiet.announce, quiet.learn = d.now, false, d.learn
 	return quiet
 }
 
@@ -44,8 +45,12 @@ func (d *Detector) Rules() []Rule {
 func (d *Detector) Detect(ctx context.Context, tx *sql.Tx, events []ingest.StoredEvent) error {
 	for _, rule := range *d.rules.Load() {
 		handle := d.record
-		if rule.Kind == KindThreshold {
+		switch rule.Kind {
+		case KindThreshold:
 			handle = d.recordHit
+		case KindFirstSeen:
+			handle = d.recordFirst
+		case KindMatch:
 		}
 		for _, stored := range events {
 			if !rule.Matches(stored.Event) {
