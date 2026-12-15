@@ -7,7 +7,7 @@ priority: optional
 maintainer: "${RAVND_MAINTAINER}"
 vendor: Ravn-d
 homepage: https://github.com/Ravn-d/ravnd-core
-license: AGPL-3.0-only
+license: Apache-2.0
 description: |
   Self-hosted security log server.
   ravnd receives authentication logs from ravnd agents, stores them in
