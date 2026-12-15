@@ -1,5 +1,14 @@
 <p align="center"><img src="assets/ravnd-lattice-logo.png" alt="ravnd" width="380"></p>
 
+<p align="center">
+  <a href="https://github.com/Ravn-d/ravnd-core/actions/workflows/ci.yml"><img src="https://github.com/Ravn-d/ravnd-core/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/Ravn-d/ravnd-core/releases/latest"><img src="https://img.shields.io/github/v/release/Ravn-d/ravnd-core" alt="Latest release"></a>
+  <a href="https://github.com/Ravn-d/ravnd-core/actions/workflows/nightly.yml"><img src="https://github.com/Ravn-d/ravnd-core/actions/workflows/nightly.yml/badge.svg" alt="Nightly"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Ravn-d/ravnd-core" alt="Go version"></a>
+  <a href="https://goreportcard.com/report/github.com/Ravn-d/ravnd-core"><img src="https://goreportcard.com/badge/github.com/Ravn-d/ravnd-core" alt="Go Report Card"></a>
+</p>
+
 Self-hosted security log collection and detection for Linux. Agents on your machines send
 their authentication logs to a ravnd server that you run on your own hardware. ravnd parses
 them, stores them in SQLite, raises alerts on attacks such as SSH brute force, and lets you
@@ -798,8 +807,18 @@ git push origin v0.4.0      # starts the release; use the name of your remote
 A build from source shows the last tag and how far it is from it, for example
 `0.4.0-3-g1a2b3c4`.
 
+## Contributing
+
+Contributions are welcome: code, parsers, detection rules and real log lines. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first. Report a security fault in private, as
+[SECURITY.md](SECURITY.md) explains; do not open a public issue for it. Everyone who takes part
+follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
-ravnd is licensed under the [GNU AGPL-3.0](LICENSE). The Linux agent (`agents/linux`) and the
-packages it uses (`internal/tlscert`, `internal/closer`) are licensed under the
-[Apache License 2.0](agents/linux/LICENSE).
+ravnd is licensed under the [Apache License 2.0](LICENSE). This includes the server, the
+Linux agent and the built-in rules. Versions 0.4.0 and older were released under the
+GNU AGPL-3.0, except the agent.
+
+Rules that you import from Sigma keep their own license, the
+[Detection Rule License](https://github.com/SigmaHQ/Detection-Rule-License).
