@@ -97,7 +97,7 @@ of the fields.
 ## Detection rules
 
 The built-in rules are in `rules/`, one YAML file for each rule. The README explains the format
-in [Write your own rules](README.md#write-your-own-rules).
+in [Write your own rules](docs/writing-rules.md).
 
 A new rule must:
 
@@ -124,6 +124,35 @@ how you made the attack.
   makes no outside connection by itself, and logs stay on the user's machines.
 
 A maintainer reviews each pull request. A review can ask for changes; that is normal.
+
+## Releases (for maintainers)
+
+A release is a git tag on `main`. The tag starts the release workflow, which runs the gate,
+builds the programs and the packages, signs them, and publishes them. The install script and
+the dnf and apt repositories then give the new version.
+
+| Number | Changes when | Example |
+|---|---|---|
+| the middle one | the release has a new feature, or a change that a user must know | `0.3.0` to `0.4.0` |
+| the last one | the release only corrects faults | `0.4.0` to `0.4.1` |
+| the first one | stays `0` until the rule format, the agent protocol and the database are stable | |
+
+The rules:
+
+- A release is made from `main`, after CI passed there.
+- The README names the new version before the tag is made.
+- A release is made from code that ran on a real device from a nightly build first. Do not
+  make a release for each change.
+- A version tag is never moved and never used again. A faulty release gets a new release that
+  corrects it. The tag `nightly` is the one exception: it moves each night to the newest build.
+
+```bash
+make tag TAG=0.4.0          # checks the rules above, then makes the tag v0.4.0 on your machine
+git push origin v0.4.0      # starts the release; use the name of your remote
+```
+
+A build from source shows the last tag and how far it is from it, for example
+`0.4.0-3-g1a2b3c4`.
 
 ## License of contributions
 
