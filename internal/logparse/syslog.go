@@ -11,6 +11,7 @@ import (
 var (
 	rfc5424Header = regexp.MustCompile(`^<(\d{1,3})>1 (\S+) (\S+) (\S+) (\S+) (\S+) (-|\[.*?\]) ?(.*)$`)
 	rfc3164Header = regexp.MustCompile(`^(?:<(\d{1,3})>)?([A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2}) (\S+) ([^\s\[:]+)(?:\[(\d+)\])?:\s*(.*)$`)
+	rfc3339Header = regexp.MustCompile(`^(?:<(\d{1,3})>)?(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})) (\S+) ([^\s\[:]+)(?:\[(\d+)\])?:\s*(.*)$`)
 )
 
 const (
@@ -40,13 +41,10 @@ type syslogHeader struct {
 
 func parseSyslog(line string, ctx context, ev *Event) bool {
 	if m := rfc5424Header.FindStringSubmatch(line); m != nil {
-		ts, err := time.Parse(time.RFC3339Nano, m[2])
-		if err != nil {
-			return false
-		}
-		ev.Timestamp = ts.UTC()
-		applySyslog(ev, syslogHeader{priority: m[1], host: m[3], app: m[4], pid: m[5], message: m[8]})
-		return true
+		return applyStamped(ev, m[2], syslogHeader{priority: m[1], host: m[3], app: m[4], pid: m[5], message: m[8]})
+	}
+	if m := rfc3339Header.FindStringSubmatch(line); m != nil {
+		return applyStamped(ev, m[2], syslogHeader{priority: m[1], host: m[3], app: m[4], pid: m[5], message: m[6]})
 	}
 	if m := rfc3164Header.FindStringSubmatch(line); m != nil {
 		ts, ambiguous, err := rfc3164Time(m[2], ctx)
@@ -61,6 +59,16 @@ func parseSyslog(line string, ctx context, ev *Event) bool {
 		return true
 	}
 	return false
+}
+
+func applyStamped(ev *Event, stamp string, h syslogHeader) bool {
+	ts, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil {
+		return false
+	}
+	ev.Timestamp = ts.UTC()
+	applySyslog(ev, h)
+	return true
 }
 
 func applySyslog(ev *Event, h syslogHeader) {
