@@ -8,7 +8,8 @@ your machines.
 
 > **Status: early. The latest release is v0.4.0.** Collection, parsing, storage, search and
 > detection rules for logins and for program runs work and are tested against real devices.
-> See [Limitations](#limitations).
+> See [Limitations](#limitations). Parts marked **Nightly only** are not in 0.4.0 yet. They
+> are in the [nightly build](#nightly-builds) and come with the next release.
 
 ## How it works
 
@@ -131,44 +132,43 @@ You can also download the files yourself from the
 
 ### Install with dnf or apt
 
-  Packages for Fedora, Debian and Ubuntu are in a signed repository. Use either the packages or
-  the install script on a machine, not both.
+Packages for Fedora, Debian and Ubuntu are in a signed repository. Use either the packages or
+the install script on a machine, not both.
 
-  Fedora:
+Fedora:
 
-  ```bash
-  sudo curl -fsSLo /etc/yum.repos.d/ravnd.repo https://packages.ravnd.ai/ravnd.repo
-  sudo dnf install ravnd
-  ```
+```bash
+sudo curl -fsSLo /etc/yum.repos.d/ravnd.repo https://packages.ravnd.ai/ravnd.repo
+sudo dnf install ravnd
+```
 
-  Debian and Ubuntu:
+Debian and Ubuntu:
 
-  ```bash
-  curl -fsSL https://packages.ravnd.ai/ravnd-packages.asc | sudo gpg --dearmor -o /usr/share/keyrings/ravnd.gpg
-  echo "deb [signed-by=/usr/share/keyrings/ravnd.gpg] https://packages.ravnd.ai/deb stable main" | sudo tee /etc/apt/sources.list.d/ravnd.list
-  sudo apt update
-  sudo apt install ravnd
-  ```
+```bash
+curl -fsSL https://packages.ravnd.ai/ravnd-packages.asc | sudo gpg --dearmor -o /usr/share/keyrings/ravnd.gpg
+echo "deb [signed-by=/usr/share/keyrings/ravnd.gpg] https://packages.ravnd.ai/deb stable main" | sudo tee /etc/apt/sources.list.d/ravnd.list
+sudo apt update
+sudo apt install ravnd
+```
 
-  Then start the server and add a host:
+Then start the server and add a host:
 
-  ```bash
-  sudo systemctl enable --now ravnd
-  sudo ravnd agent enroll
-  ```
+```bash
+sudo systemctl enable --now ravnd
+sudo ravnd agent enroll
+```
 
-  On a host that sends logs, install `ravnd-agent` the same way, then connect it with the
-  values that `ravnd agent enroll` printed:
+On a host that sends logs, install `ravnd-agent` the same way, then connect it with the
+values that `ravnd agent enroll` printed:
 
-  ```bash
-  sudo ravnd-agent -enroll -server URL -join CODE -fingerprint FINGERPRINT
-  sudo systemctl enable --now ravnd-agent
-  ```
+```bash
+sudo ravnd-agent -enroll -server URL -join CODE -fingerprint FINGERPRINT
+sudo systemctl enable --now ravnd-agent
+```
 
-  A package never starts a service by itself. Updates come with `sudo dnf upgrade` or
-  `sudo apt upgrade`. The packages are signed with the key
-  `1D2A 6B92 766C 2EA3 53C3 7B3D 62D9 6B0D B91C B509`.
-
+A package never starts a service by itself. Updates come with `sudo dnf upgrade` or
+`sudo apt upgrade`. The packages are signed with the key
+`1D2A 6B92 766C 2EA3 53C3 7B3D 62D9 6B0D B91C B509`.
 
 ### Update
 
@@ -355,10 +355,11 @@ first time. For example, to also send an nginx access log:
 
 ravnd can record each program that starts on a host: who started it, as which user, and the
 full command line. The data comes from the Linux audit system (auditd), which is part of the
-kernel on most systems. Thirteen of the built-in rules use it.
+kernel on most systems. Eleven of the built-in rules use it (thirteen in the nightly build).
 
-The quick way is to add `--programs` to the line that installs the agent, or to run this on
-a host that already has the agent:
+**Nightly only:** the quick way is to add `--programs` to the line that installs the agent, or
+to run this on a host that already has the agent. A 0.4.0 agent ignores it; use the steps by
+hand below, with the agent config.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sudo sh -s agent --programs
@@ -379,7 +380,7 @@ sudo auditctl -l                           # shows the rule
 ```
 
 **2. Tell the agent to read the audit log, and restart it.** Either make the empty file that
-`--programs` makes:
+`--programs` makes (**nightly only**):
 
 ```bash
 sudo touch /etc/ravnd/record-programs
@@ -507,8 +508,8 @@ These rules need program runs from auditd (see [Record program runs](#record-pro
 | `sensitive-file-encoded` | medium | `xxd`, `base64` or a similar tool reads a password or key file |
 | `download-piped-to-shell` | medium | the output of `curl` or `wget` goes straight into a shell |
 | `search-for-setuid-programs` | low | `find` lists setuid or setgid programs |
-| `first-program-as-root` | low | a program runs as root that never ran as root on this host, after 7 days of learning |
-| `first-program-for-user` | low | a user runs a program that this user never ran on this host, after 7 days of learning |
+| `first-program-as-root` | low | **Nightly only.** a program runs as root that never ran as root on this host, after 7 days of learning |
+| `first-program-for-user` | low | **Nightly only.** a user runs a program that this user never ran on this host, after 7 days of learning |
 
 ```bash
 ravnd rules list -o table
@@ -575,6 +576,10 @@ tests:
         - "Dec 10 06:06:33 web01 sshd[23087]: Failed password for labadmin from 203.0.113.72 port 51358 ssh2"
         - "Dec 10 06:06:33 web01 sshd[23087]: Accepted password for labadmin from 203.0.113.72 port 51358 ssh2"
 ```
+
+Every rule of your own must have at least one test that fires and one that stays silent, made
+of real log lines. ravnd refuses a rule without them, and a misspelled key is an error. Rules
+that you import from Sigma are the exception; see [Import Sigma rules](#import-sigma-rules).
 
 Fields you can match on: `class_uid`, `status_id`, `process`, `user`, `host`, `source_ip`,
 `command_line`, `message_contains` and `parsed` (the extra fields that the parser finds). You
@@ -647,9 +652,9 @@ sudo ravnd rules reload
 - Sigma rules have their own license, the Detection Rule License. Keep the author field when
   you share a converted rule.
 
-Every rule of your own must have at least one test that fires and one that stays silent, made of real
-log lines. ravnd refuses a rule without them, and a misspelled key is an error.
+### Rules for new values
 
+**Nightly only.** A 0.4.0 server refuses a rule of this kind.
 
 A rule of the kind `first_seen` fires when a value is new. ravnd keeps a list of the values
 that it saw for each group. It learns for the time in `learn` after the first event of a host,
@@ -735,12 +740,13 @@ sign-in. The only outside connections it makes are the ones you set up yourself 
 
 ## Limitations
 
-- Detection has 24 rules: SSH, sudo, su and account changes from the login log, and reverse
-  shells, setuid changes, persistence, hidden traces and first-time programs from program runs.
+- Detection has 22 rules in 0.4.0: SSH, sudo, su and account changes from the login log, and
+  reverse shells, setuid changes, persistence and hidden traces from program runs. The
+  nightly build adds two rules for first-time programs.
 - The two first-time rules are new. A software update starts programs that are new for a
   host, so these rules can fire after an update. Their severity is low for that reason.
 - Program runs need auditd. The setup by hand is tested on Ubuntu 18.04 (ARM64); the
-  `--programs` option of the install script is new. On Fedora, RHEL and
+  `--programs` option of the install script is new and needs a nightly agent. On Fedora, RHEL and
   similar systems you must remove the default `-a never,task` audit rule and let the agent
   read `/var/log/audit/audit.log`, which only root can read there; ravnd does not do this
   for you yet.
@@ -762,7 +768,6 @@ make check     # gofmt, go vet, golangci-lint, tests with -race, govulncheck
 `make check` needs [golangci-lint](https://golangci-lint.run) v2.15.0 and
 [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck). CI runs the same
 target. Parser tests use real log lines from real devices in `tests/realdata/testdata/`.
-
 
 ### Releases
 
