@@ -1,0 +1,55 @@
+name: Bug
+description: Something does not work as the README says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a security fault, do not use this form. Read SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `ravnd --version` or `ravnd-agent -version`.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and CPU
+      placeholder: Ubuntu 22.04, ARM64
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install ravnd?
+      options:
+        - install.sh
+        - dnf or apt package
+        - Built from source
+        - Nightly build
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The commands that you ran.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The output and the error. Remove tokens, passwords and private addresses.
+      render: text
+    validations:
+      required: true

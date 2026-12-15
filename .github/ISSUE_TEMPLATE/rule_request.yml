@@ -1,0 +1,32 @@
+name: Detection rule
+description: Propose a rule for an attack that ravnd does not detect.
+labels: [rule]
+body:
+  - type: textarea
+    id: attack
+    attributes:
+      label: The attack
+      description: What the attacker does, and why it matters. A MITRE ATT&CK technique ID helps.
+    validations:
+      required: true
+  - type: textarea
+    id: fires
+    attributes:
+      label: Lines that must raise an alert
+      description: Real lines from a system where you made the attack. Replace private parts.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: silent
+    attributes:
+      label: Lines that must stay silent
+      description: Normal activity that looks like the attack.
+      render: text
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      placeholder: auditd on Debian 12
+    validations:
+      required: true

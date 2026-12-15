@@ -1,0 +1,31 @@
+name: Log line not understood
+description: ravnd does not parse a real log line, or parses it wrongly.
+labels: [parser]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Replace private parts before you send: use `203.0.113.x` for IP addresses, `web01` for
+        host names, and remove keys, tokens and passwords. Keep the format exactly as it is.
+  - type: textarea
+    id: lines
+    attributes:
+      label: Log lines
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: The program, its version and the file or journal.
+      placeholder: OpenSSH 9.6 on Ubuntu 24.04, /var/log/auth.log
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What ravnd should find
+      description: The fields, for example user, source IP, success or failure.
+    validations:
+      required: true
