@@ -152,7 +152,8 @@ The full list, with the severity of each rule, is in [Built-in rules](docs/rules
 
 ## What ravnd understands
 
-- Syslog (RFC 3164 and RFC 5424) and journald, with these programs: `sshd`, `sudo`, `su` and
+- Syslog (RFC 3164, RFC 5424, and the high-precision format of rsyslog that Debian 12 and
+  Ubuntu 23.04 and later write) and journald, with these programs: `sshd`, `sudo`, `su` and
   their PAM lines, and the account tools `useradd`, `usermod`, `userdel`, `gpasswd` and
   `chpasswd`
 - nginx access logs
