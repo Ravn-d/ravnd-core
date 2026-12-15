@@ -1,5 +1,4 @@
-![ravnd](assets/ravnd-lattice-logo.png#gh-light-mode-only)
-![ravnd](assets/ravnd-lattice-logo-dark.png#gh-dark-mode-only)
+<p align="center"><img src="assets/ravnd-lattice-logo.png" alt="ravnd" width="380"></p>
 
 Self-hosted security log collection and detection for Linux. Agents on your machines send
 their authentication logs to a ravnd server that you run on your own hardware. ravnd parses
