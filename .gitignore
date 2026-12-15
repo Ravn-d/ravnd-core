@@ -112,6 +112,8 @@ docs/
 !SECURITY.md
 !CODE_OF_CONDUCT.md
 !.github/pull_request_template.md
+!/docs/
+!/docs/*.md
 
 # Terraform
 .terraform/
