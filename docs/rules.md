@@ -83,6 +83,13 @@ rules:
   su-failed: "off"
 ```
 
+The export also holds the server parts (see [Agents](agents.md#turn-the-agent-receiver-off)):
+
+```yaml
+parts:
+  receiver: "on"
+```
+
 Your own rules can name a feature with a `feature:` line. A rule without one is always on,
 unless you turn it off by its id.
 

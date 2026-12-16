@@ -104,3 +104,19 @@ ravnd agent token list            # never shows token values
 ravnd agent token revoke <id>     # the agent can no longer send
 ```
 
+
+## Turn the agent receiver off
+
+**Nightly only.** The receiver is the part of the server that agents enroll with and send logs
+to. Turn it off when no ravnd agent sends to this server, for example when the server only gets
+logs from your own stack:
+
+```bash
+sudo ravnd parts list -o table
+sudo ravnd parts disable receiver
+sudo ravnd parts enable receiver
+```
+
+A running server uses the change at once. While the receiver is off, agents are refused with
+status 403. They keep their lines and send them again when the receiver is on, so nothing is
+lost. `/health` stays on. The choice is part of `ravnd features export` and `import`.
