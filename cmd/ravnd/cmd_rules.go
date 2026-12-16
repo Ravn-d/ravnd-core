@@ -113,6 +113,11 @@ func loadRulesFrom(explicit, dataDir string) ([]detect.Rule, error) {
 	if err != nil {
 		return nil, fmt.Errorf("built-in rules: %w", err)
 	}
+	for _, r := range loaded {
+		if r.Feature == "" {
+			return nil, fmt.Errorf("built-in rule %s has no feature", r.ID)
+		}
+	}
 	dir := ownRulesDir(explicit, dataDir)
 	if dir == "" {
 		return loaded, nil
@@ -136,20 +141,34 @@ func runRulesList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	var sel *detect.Selection
+	current, selErr := currentSelection(cmd.Context())
+	if selErr == nil {
+		sel = &current
+	}
 	if chosenFormat(cmd.OutOrStdout()) != "table" {
-		return outputResults(cmd.OutOrStdout(), ruleInfos(loaded), "json")
+		return outputResults(cmd.OutOrStdout(), ruleInfos(loaded, sel), "json")
 	}
 	tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(tw, "ID\tKIND\tSEVERITY\tORIGIN\tSOURCE\tTITLE"); err != nil {
+	if _, err := fmt.Fprintln(tw, "ID\tFEATURE\tSTATE\tKIND\tSEVERITY\tORIGIN\tSOURCE\tTITLE"); err != nil {
 		return fmt.Errorf("write table: %w", err)
 	}
 	for _, r := range loaded {
-		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Kind, r.Severity, ruleOrigin(r), r.Source, r.Title); err != nil {
+		feature := r.Feature
+		if feature == "" {
+			feature = "custom"
+		}
+		if _, err := fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, feature, ruleState(sel, r), r.Kind, r.Severity, ruleOrigin(r), r.Source, r.Title); err != nil {
 			return fmt.Errorf("write table: %w", err)
 		}
 	}
 	if err := tw.Flush(); err != nil {
 		return fmt.Errorf("write table: %w", err)
+	}
+	if selErr != nil {
+		if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "\nSTATE is ? because the on/off choices could not be read: %v\n", selErr); err != nil {
+			return fmt.Errorf("write output: %w", err)
+		}
 	}
 	return nil
 }
@@ -215,6 +234,11 @@ func runRulesRun(cmd *cobra.Command, _ []string) (err error) {
 		return fmt.Errorf("failed to run migrations: %w", err)
 	}
 
+	sel, err := readSelection(cmd.Context(), provider.GetDB())
+	if err != nil {
+		return err
+	}
+	loaded = sel.Filter(loaded)
 	store := detect.NewAlertStore(provider.GetDB())
 	before, err := store.Count(cmd.Context())
 	if err != nil {
@@ -255,4 +279,11 @@ func ruleOrigin(r detect.Rule) string {
 		return r.Origin
 	}
 	return "ravnd"
+}
+
+func ruleState(sel *detect.Selection, r detect.Rule) string {
+	if sel == nil {
+		return "?"
+	}
+	return onOff(sel.On(r))
 }

@@ -108,7 +108,13 @@ func runStart(cmd *cobra.Command, _ []string) (err error) {
 	if err != nil {
 		return err
 	}
-	w.Printf("  Detection rules: %d\n", len(loaded))
+	sel, err := readSelection(ctx, provider.GetDB())
+	if err != nil {
+		return err
+	}
+	all := len(loaded)
+	loaded = sel.Filter(loaded)
+	w.Printf("  Detection rules: %d of %d on\n", len(loaded), all)
 
 	app := NewApp(provider, AppConfig{
 		Port:      startPort,

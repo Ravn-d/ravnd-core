@@ -238,8 +238,13 @@ func (a *App) swapRules(ctx context.Context) (int, error) {
 	if err := detect.CheckAll(ctx, loaded); err != nil {
 		return current, err
 	}
-	a.detector.SetRules(loaded)
-	return len(loaded), nil
+	sel, err := readSelection(ctx, a.provider.GetDB())
+	if err != nil {
+		return current, err
+	}
+	on := sel.Filter(loaded)
+	a.detector.SetRules(on)
+	return len(on), nil
 }
 
 func (a *App) RulesStatus() rulesStatus {

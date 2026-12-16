@@ -23,6 +23,8 @@ type ruleInfo struct {
 	Version  int    `json:"version"`
 	Title    string `json:"title"`
 	Severity string `json:"severity"`
+	Feature  string `json:"feature,omitempty"`
+	On       *bool  `json:"on,omitempty"`
 	Kind     string `json:"kind"`
 	Source   string `json:"source"`
 	BuiltIn  bool   `json:"built_in"`
@@ -35,12 +37,17 @@ type rulesReport struct {
 	Status rulesStatus `json:"status"`
 }
 
-func ruleInfos(rules []detect.Rule) []ruleInfo {
+func ruleInfos(rules []detect.Rule, sel *detect.Selection) []ruleInfo {
 	infos := make([]ruleInfo, 0, len(rules))
 	for _, rule := range rules {
 		info := ruleInfo{
 			ID: rule.ID, Version: rule.Version, Title: rule.Title, Severity: rule.Severity,
 			Kind: string(rule.Kind), Source: rule.Source, BuiltIn: rule.Source == builtInSource, Origin: rule.Origin,
+			Feature: rule.Feature,
+		}
+		if sel != nil {
+			on := sel.On(rule)
+			info.On = &on
 		}
 		if !info.BuiltIn {
 			info.Path = filepath.Join(rule.Source, rule.File)
@@ -51,7 +58,7 @@ func ruleInfos(rules []detect.Rule) []ruleInfo {
 }
 
 func (a *App) RulesReport() rulesReport {
-	return rulesReport{Rules: ruleInfos(a.detector.Rules()), Status: a.RulesStatus()}
+	return rulesReport{Rules: ruleInfos(a.detector.Rules(), &detect.Selection{}), Status: a.RulesStatus()}
 }
 
 func serveReloadSignals(ctx context.Context, app *App, logger *log.Logger) (stop func()) {
