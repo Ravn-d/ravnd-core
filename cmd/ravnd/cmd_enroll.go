@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -15,12 +16,13 @@ import (
 
 	"github.com/Ravn-d/ravnd-core/internal/agentauth"
 	"github.com/Ravn-d/ravnd-core/internal/closer"
+	"github.com/Ravn-d/ravnd-core/internal/detect"
 	"github.com/Ravn-d/ravnd-core/internal/textout"
 	"github.com/Ravn-d/ravnd-core/internal/tlscert"
 )
 
 const (
-	installScriptURL = "https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh"
+	installScriptURL = "https://ravnd.ai/install.sh"
 	listenPortFile   = "listen-port"
 	serverHostFile   = "server-host"
 	defaultPort      = 8080
@@ -151,6 +153,10 @@ func runAgentEnroll(cmd *cobra.Command, _ []string) (err error) {
 	if err != nil {
 		return fmt.Errorf("make a join code: %w", err)
 	}
+	sel, err := readSelection(cmd.Context(), provider.GetDB())
+	if err != nil {
+		return err
+	}
 
 	w := textout.New(cmd.OutOrStdout())
 	defer closer.JoinFunc(&err, w.Close, "output")
@@ -165,8 +171,11 @@ func runAgentEnroll(cmd *cobra.Command, _ []string) (err error) {
 	}
 	w.Println("Run this on the host that will send logs:")
 	w.Println("")
-	w.Printf("  curl -fsSL %s | sudo sh -s agent --server %s --join %s --fingerprint %s\n\n",
-		installScriptURL, url, code.Code, fingerprint)
+	w.Printf("  curl -fsSL %s | sudo sh -s agent --server %s --join %s --fingerprint %s%s\n\n",
+		installScriptURL, url, code.Code, fingerprint, collectionFlags(sel))
+	if flags := collectionFlags(sel); flags != "" {
+		w.Printf("The line ends with%s because those features are on at this server. Remove a flag for a host\nthat should not collect it.\n\n", flags)
+	}
 	w.Printf("The host must be able to reach %s.\n", url)
 	if enrollURL == "" {
 		w.Println("If hosts use another name or port for this server, run the command again with --url.")
@@ -214,4 +223,14 @@ func runAgentList(cmd *cobra.Command, _ []string) (err error) {
 		return fmt.Errorf("write table: %w", err)
 	}
 	return nil
+}
+
+func collectionFlags(sel detect.Selection) string {
+	flags := ""
+	for _, feature := range []string{"programs", "files"} {
+		if !slices.Contains(sel.FeaturesOff, feature) {
+			flags += " --" + feature
+		}
+	}
+	return flags
 }
