@@ -10,6 +10,7 @@ each part in full.
 | [Install](install.md) | The install script and its options, dnf and apt packages, updates, nightly builds, uninstall, build from source, run the server by hand |
 | [Agents](agents.md) | Add an agent by hand, run it as a service, agent settings, tokens |
 | [Record program runs](program-runs.md) | Set up auditd so that ravnd sees each program that starts |
+| [Next to Grafana, Loki and Prometheus](grafana-stack.md) | Send a copy of the lines from Alloy to ravnd, and ravnd alerts to Alertmanager |
 
 ## Use
 

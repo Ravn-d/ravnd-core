@@ -38,7 +38,8 @@ sudo ravnd notify remove <channel-id>
   content on the server.
 - Webhook formats: `json` (the alert as JSON), `text` (plain text; for
   [ntfy](https://ntfy.sh)), `slack` (for Slack, and for Discord with `/slack` at the end of
-  the webhook address).
+  the webhook address), `alertmanager` (for Prometheus Alertmanager; the address ends with
+  `/api/v2/alerts`; see [Next to Grafana, Loki and Prometheus](grafana-stack.md)).
 - A webhook address and a mail password are secrets. ravnd asks for them instead of taking
   them as options, stores them in its database, and never prints them. The running server
   picks up a new channel within a few seconds.
