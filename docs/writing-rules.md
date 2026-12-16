@@ -20,6 +20,7 @@ is wrong. `sudo systemctl reload ravnd` does the same.
 id: ssh-brute-force
 version: 1
 title: SSH brute force from one address
+feature: auth                  # optional: auth, programs or files; empty means always on
 severity: high                 # info, low, medium, high or critical
 kind: threshold                # match: one event is enough. threshold: count events. first_seen: see below.
 match:                         # each field takes one value or a list

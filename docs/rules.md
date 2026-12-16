@@ -1,5 +1,9 @@
 # Built-in rules
 
+The built-in rules are grouped into three features, by the data they need: `auth`, `programs`
+and `files`. Every feature is on by default. See [Turn features and rules on or off](#turn-features-and-rules-on-or-off).
+
+Feature `auth`, from the login log:
 
 | Rule | Severity | Fires when |
 |---|---|---|
@@ -15,7 +19,7 @@
 | `su-brute-force` | medium | one user gives 3 wrong passwords to `su` in 5 minutes |
 | `su-failed` | low | a user gives a wrong password to `su` |
 
-These rules need program runs from auditd (see [Record program runs](program-runs.md)):
+Feature `programs`, from program runs in auditd (see [Record program runs](program-runs.md)):
 
 | Rule | Severity | Fires when |
 |---|---|---|
@@ -33,9 +37,54 @@ These rules need program runs from auditd (see [Record program runs](program-run
 | `first-program-as-root` | low | **Nightly only.** a program runs as root that never ran as root on this host, after 7 days of learning |
 | `first-program-for-user` | low | **Nightly only.** a user runs a program that this user never ran on this host, after 7 days of learning |
 
+Feature `files`, from key-file watches (`install.sh agent --files`; **nightly only**):
+
+| Rule | Severity | Fires when |
+|---|---|---|
+| `credential-file-read` | medium | a program that does not normally use a password or key file reads one, for example an AI agent reading `~/.ssh` with its own file tool |
+| `first-credential-file-reader` | low | a program reads a watched file of a user for the first time, after 7 days of learning |
+
 ```bash
 ravnd rules list -o table
 ```
+
+## Turn features and rules on or off
+
+**Nightly only.** Turn off a whole feature, or one rule inside a feature that stays on:
+
+```bash
+sudo ravnd features list -o table
+sudo ravnd features disable programs
+sudo ravnd rules disable su-failed
+sudo ravnd features enable programs
+sudo ravnd rules enable su-failed
+```
+
+A running server uses the change at once, without a restart. A feature or rule that is off
+makes no alerts. What a `first_seen` rule has learned is kept, so it does not learn again
+when you turn it back on. Turning a feature off does not change what the agents collect;
+change collection with `install.sh`.
+
+The choices live in the database. To keep them in git or set them with a configuration tool,
+export them to YAML and import them on another server. Import replaces all choices: a feature
+that the file does not name is on.
+
+```bash
+sudo ravnd features export > ravnd-features.yaml
+sudo ravnd features import ravnd-features.yaml
+```
+
+```yaml
+features:
+  auth: "on"
+  files: "on"
+  programs: "off"
+rules:
+  su-failed: "off"
+```
+
+Your own rules can name a feature with a `feature:` line. A rule without one is always on,
+unless you turn it off by its id.
 
 ## Check the history
 
