@@ -40,8 +40,10 @@ func (w WebhookSettings) validate() error {
 	switch w.Format {
 	case FormatJSON, FormatText, FormatSlack:
 		return nil
+	case FormatAlertmanager:
+		return validAlertmanagerURL(w.URL)
 	}
-	return fmt.Errorf("%w: format %q must be %s, %s or %s", ErrBadChannel, w.Format, FormatJSON, FormatText, FormatSlack)
+	return fmt.Errorf("%w: format %q must be %s, %s, %s or %s", ErrBadChannel, w.Format, FormatJSON, FormatText, FormatSlack, FormatAlertmanager)
 }
 
 func hostOf(address string) string {
@@ -72,6 +74,8 @@ func (w *webhookSender) encode(message Message) (body []byte, contentType string
 		return []byte(message.Text()), "text/plain; charset=utf-8", nil
 	case FormatSlack:
 		body, err = json.Marshal(map[string]string{"text": message.Subject() + "\n" + message.Text()})
+	case FormatAlertmanager:
+		body, err = alertmanagerBody(message)
 	default:
 		body, err = json.Marshal(webhookBody{Message: message, Text: message.Text()})
 	}

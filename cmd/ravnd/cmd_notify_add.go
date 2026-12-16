@@ -34,7 +34,7 @@ var (
 
 var notifyAddWebhookCmd = &cobra.Command{
 	Use:   "webhook",
-	Short: "Send new alerts to a web address (ntfy, Slack, Discord, your own service)",
+	Short: "Send new alerts to a web address (ntfy, Slack, Discord, Alertmanager, your own service)",
 	Long: `ravnd sends an HTTP POST to the address for each new alert.
 
 Formats:
@@ -42,6 +42,8 @@ Formats:
   text   plain text with a Title header; this is what ntfy expects
   slack  {"text": "..."}; for Slack, and for Discord with /slack at the end
          of the webhook address
+  alertmanager  the alert for Prometheus Alertmanager; the address ends with
+         /api/v2/alerts, for example http://alertmanager:9093/api/v2/alerts
 
 The address is often a secret. Leave out --url and the command asks for it,
 so that it does not end up in the shell history or in the login log.`,
@@ -83,7 +85,7 @@ func init() {
 	}
 	web := notifyAddWebhookCmd.Flags()
 	web.StringVar(&notifyURL, "url", "", "the web address; leave it out to be asked for it")
-	web.StringVar(&notifyFormat, "format", notify.FormatJSON, "json, text or slack")
+	web.StringVar(&notifyFormat, "format", notify.FormatJSON, "json, text, slack or alertmanager")
 
 	mail := notifyAddEmailCmd.Flags()
 	mail.StringSliceVar(&notifyTo, "to", nil, "who gets the mail; repeat it for several addresses")
