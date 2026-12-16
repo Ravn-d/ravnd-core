@@ -73,7 +73,7 @@ hosts that send their logs to it. The server can also be a host.
 **1. Install the server.**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh
+curl -fsSL https://ravnd.ai/install.sh | sh
 ```
 
 This installs `ravnd`, makes it a service that starts at every boot, and starts it. It first
@@ -91,7 +91,7 @@ sudo ravnd agent enroll
 It prints a line like this one:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sudo sh -s agent --server https://server01:8080 --join ABCD-EFGH --fingerprint sha256:...
+curl -fsSL https://ravnd.ai/install.sh | sudo sh -s agent --server https://server01:8080 --join ABCD-EFGH --fingerprint sha256:...
 ```
 
 The join code works one time and for 15 minutes. It is not the agent's token: the agent

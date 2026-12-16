@@ -10,7 +10,7 @@ to run this on a host that already has the agent. A 0.4.0 agent ignores it; use 
 hand below, with the agent config.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sudo sh -s agent --programs
+curl -fsSL https://ravnd.ai/install.sh | sudo sh -s agent --programs
 ```
 
 It installs auditd when it is missing, adds one audit rule, and restarts the agent. The agent

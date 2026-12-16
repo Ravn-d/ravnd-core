@@ -13,7 +13,7 @@ it installs the program only; see [Run the server by hand](#run-the-server-by-ha
 If you prefer to read a script before you run it:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh
+curl -fsSLO https://ravnd.ai/install.sh
 less install.sh
 sh install.sh
 ```
@@ -23,10 +23,13 @@ sh install.sh
 | `--yes` | Do not ask. Use the settings that were found or given. This is also what happens when there is no terminal. |
 | `--address NAME` | The name or IP address that hosts use to reach the server. |
 | `--keep PERIOD` | How long a new server keeps logs, for example `90d`, `1y` or `forever` (default `90d`). |
+| `--features LIST` | **Nightly only.** Turn on only these features, for example `auth` or `auth,programs`; the others are turned off (default: all). See [Built-in rules](rules.md#turn-features-and-rules-on-or-off). |
 | `--no-service` | Install the server program only. Do not create a service. |
 | `--no-enroll` | Do not make a join code for a first host at the end. |
 | `agent` | Install the agent only. It does not start until it is connected. |
 | `agent --agent-id NAME ...` | Use NAME for this host instead of its host name. |
+| `agent --programs`, `agent --files` | Record program starts, or watch password and key files, on this host. The join line from `ravnd agent enroll` already has these flags when the features are on at the server. |
+| `agent --no-programs`, `agent --no-files` | **Nightly only.** Stop recording program starts, or stop watching password and key files, on this host. |
 | `RAVND_VERSION=0.4.0` | Install one specific version. |
 | `RAVND_INSTALL_DIR=DIR` | Install the program somewhere else. |
 | `RAVND_PORT=8443` | The port of the server service (default 8080, or the next free port). |
@@ -81,7 +84,7 @@ Run this on the server and on each host. It shows the installed version and the 
 and it asks before it changes anything. Data and config stay.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh -s update
+curl -fsSL https://ravnd.ai/install.sh | sh -s update
 ```
 
 - ravnd never looks for updates by itself. It makes no connection that you did not start.
@@ -98,8 +101,8 @@ Each night, the newest code of the `main` branch is built and published as the p
 It has no dnf or apt packages, and it can have faults that a release does not have.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | RAVND_VERSION=nightly sh
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | RAVND_VERSION=nightly sudo -E sh -s agent --server URL --join CODE --fingerprint FP
+curl -fsSL https://ravnd.ai/install.sh | RAVND_VERSION=nightly sh
+curl -fsSL https://ravnd.ai/install.sh | RAVND_VERSION=nightly sudo -E sh -s agent --server URL --join CODE --fingerprint FP
 ```
 
 A nightly program shows the last release and how far it is from it, for example
@@ -108,8 +111,8 @@ A nightly program shows the last release and how far it is from it, for example
 ## Uninstall
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh -s uninstall            # programs and services
-curl -fsSL https://raw.githubusercontent.com/Ravn-d/ravnd-core/main/install.sh | sh -s uninstall --purge    # also data, config and service users
+curl -fsSL https://ravnd.ai/install.sh | sh -s uninstall            # programs and services
+curl -fsSL https://ravnd.ai/install.sh | sh -s uninstall --purge    # also data, config and service users
 ```
 
 ## Build from source
