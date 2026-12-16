@@ -48,6 +48,8 @@ func run(ctx context.Context, logger *log.Logger, args []string, out io.Writer) 
 		return runEnroll(ctx, opts, out)
 	case opts.check:
 		return runCheck(ctx, opts, out)
+	case opts.watches:
+		return runWatches(opts, out)
 	}
 	return runAgent(ctx, logger, opts.configPath)
 }

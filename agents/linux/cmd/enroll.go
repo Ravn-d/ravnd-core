@@ -25,6 +25,8 @@ type options struct {
 	showVersion bool
 	enroll      bool
 	check       bool
+	watches     bool
+	noLoad      bool
 	server      string
 	join        string
 	fingerprint string
@@ -44,6 +46,8 @@ func parseOptions(args []string) (options, error) {
 	flags.StringVar(&o.fingerprint, "fingerprint", "", "with -enroll: the TLS fingerprint of the server (sha256:...)")
 	flags.StringVar(&o.agentID, "agent-id", "", "with -enroll: the name of this host on the server (default: the host name)")
 	flags.BoolVar(&o.check, "check", false, "ask the server how many lines it has from this host and exit")
+	flags.BoolVar(&o.watches, "watches", false, "as root: write the audit watches for password and key files, load them when they changed, and exit")
+	flags.BoolVar(&o.noLoad, "no-load", false, "with -watches: write the rule file only, for use before auditd starts at boot")
 	flags.DurationVar(&o.wait, "wait", 0, "with -check: wait this long for the first line, for example 30s")
 	flags.IntVar(&o.above, "above", 0, "with -check -wait: wait until the server has more lines than this number")
 	if err := flags.Parse(args); err != nil {
