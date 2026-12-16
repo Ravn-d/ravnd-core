@@ -67,6 +67,33 @@ Each alert arrives with the labels `alertname` (the rule id), `severity`, `sourc
 `summary` and a `description` that holds the first log lines. Route and silence them like any
 other alert. Add `--no-log-lines` to keep log lines out of Alertmanager.
 
+## 5. Optional: counters for Prometheus
+
+```bash
+sudo ravnd metrics enable --listen :9469
+```
+
+Then add a scrape job to Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: ravnd
+    static_configs: [{targets: ['ravnd.example.lan:9469']}]
+```
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `ravnd_alerts_total` | `rule`, `severity` | alerts raised since the server started |
+| `ravnd_events_received_total` | `class` | log lines received, by kind: `authentication`, `process`, `file`, ... |
+| `ravnd_events_unparsed_total` | | lines that ravnd did not understand |
+| `ravnd_ingest_refused_total` | `reason` | refused requests: `token`, `receiver_off`, `bad_payload`, `forbidden` |
+| `ravnd_notify_failed_total` | | alert messages that could not be delivered |
+| `ravnd_rules_active` | `feature` | rules in use now |
+
+The labels hold no user names, host names or addresses. The metrics port has no token and no
+TLS, like most Prometheus targets: open it only to Prometheus, or listen on one address, for
+example `--listen 10.0.0.5:9469`. `sudo ravnd metrics disable` turns it off.
+
 ## What comes through this way
 
 | Feature | Through Alloy | Note |
