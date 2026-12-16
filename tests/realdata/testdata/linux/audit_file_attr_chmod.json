@@ -1,0 +1,17 @@
+{
+  "collector": "auditd",
+  "path": "/var/log/audit/audit.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-16T05:59:10Z",
+  "line": "node=jetson01 type=SYSCALL msg=audit(1797400749.337:1811): arch=c00000b7 syscall=53 success=yes exit=0 a0=ffffffffffffff9c a1=559e20f4c0 a2=180 a3=0 items=1 ppid=3721 pid=3736 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts0 ses=1761 comm=\"chmod\" exe=\"/bin/chmod\" key=\"ravnd_file_attr\" AUID=\"operator\" UID=\"operator\" EUID=\"operator\" type=CWD msg=audit(1797400749.337:1811): cwd=\"/home/operator\" type=PATH msg=audit(1797400749.337:1811): item=0 name=\"/tmp/ravnd-lab-files/.ssh/authorized_keys\" inode=771 dev=b3:01 mode=0100664 ouid=1000 ogid=1000 rdev=00:00 nametype=NORMAL type=PROCTITLE msg=audit(1797400749.337:1811): proctitle=63686D6F6400363030002F746D702F7261766E642D6C61622D66696C65732F2E7373682F617574686F72697A65645F6B657973",
+  "expect": {
+    "timestamp": "2026-12-16T05:59:09.337Z",
+    "class_uid": "1001",
+    "status_id": "1",
+    "process_name": "chmod",
+    "command_line": "chmod 600 /tmp/ravnd-lab-files/.ssh/authorized_keys",
+    "parsed.file": "/tmp/ravnd-lab-files/.ssh/authorized_keys",
+    "parsed.access": "attr",
+    "parsed.exe": "/bin/chmod"
+  }
+}

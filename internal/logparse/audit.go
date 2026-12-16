@@ -2,6 +2,7 @@ package logparse
 
 import (
 	"encoding/hex"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -31,7 +32,11 @@ func parseAudit(line string, _ context, ev *Event) bool {
 	ev.Timestamp = time.UnixMilli(millis).UTC()
 	ev.Host = node
 	ev.Parsed["audit_id"] = m[3]
-	applyAuditExec(ev, auditRecords(rest))
+	records := auditRecords(rest)
+	applyAuditExec(ev, records)
+	if ev.ClassUID == ClassUnknown {
+		applyAuditFile(ev, records, auditItems(rest, "PATH"))
+	}
 	return true
 }
 
@@ -53,12 +58,100 @@ func auditRecords(text string) map[string]map[string]string {
 	return records
 }
 
+func auditItems(text, kind string) []map[string]string {
+	var items []map[string]string
+	for _, part := range strings.Split(strings.TrimPrefix(text, "type="), " type=") {
+		name, body, _ := strings.Cut(part, " ")
+		if name != kind {
+			continue
+		}
+		fields := map[string]string{}
+		for _, token := range strings.Fields(body) {
+			if key, value, ok := strings.Cut(token, "="); ok {
+				fields[key] = value
+			}
+		}
+		items = append(items, fields)
+	}
+	return items
+}
+
 func applyAuditExec(ev *Event, records map[string]map[string]string) {
 	call, argv := records["SYSCALL"], records["EXECVE"]
 	if call == nil || argv == nil {
 		return
 	}
 	ev.ClassUID = ClassProcessActivity
+	ev.CommandLine = auditCommandLine(argv)
+	ev.Message = ev.CommandLine
+	applyAuditCall(ev, call, records)
+}
+
+func applyAuditFile(ev *Event, records map[string]map[string]string, paths []map[string]string) {
+	call := records["SYSCALL"]
+	access := auditAccess(call)
+	if access == "" || len(paths) == 0 {
+		return
+	}
+	ev.ClassUID = ClassFileActivity
+	item := auditFileItem(paths)
+	file := auditText(item["name"])
+	if cwd := auditText(records["CWD"]["cwd"]); !path.IsAbs(file) && path.IsAbs(cwd) {
+		file = path.Join(cwd, file)
+	}
+	setParsed(ev, "file", file)
+	setParsed(ev, "access", access)
+	setParsed(ev, "file_change", auditChanges[item["nametype"]])
+	ev.CommandLine = strings.TrimSpace(strings.ReplaceAll(auditText(records["PROCTITLE"]["proctitle"]), "\x00", " "))
+	ev.Message = strings.TrimSpace(auditText(call["exe"]) + " " + access + " " + file)
+	applyAuditCall(ev, call, records)
+}
+
+var auditChanges = map[string]string{"CREATE": "created", "DELETE": "deleted"}
+
+var auditOpenFlags = map[string]string{
+	"c000003e:257": "a2",
+	"c000003e:2":   "a1",
+	"c00000b7:56":  "a2",
+	"40000028:322": "a2",
+	"40000028:5":   "a1",
+	"40000003:295": "a2",
+	"40000003:5":   "a1",
+}
+
+func auditAccess(call map[string]string) string {
+	for _, key := range strings.Split(auditText(call["key"]), "\x01") {
+		switch key {
+		case "ravnd_file_read":
+			if auditOpensReadWrite(call) {
+				return "read_write"
+			}
+			return "read"
+		case "ravnd_file_write":
+			return "write"
+		case "ravnd_file_attr":
+			return "attr"
+		}
+	}
+	return ""
+}
+
+func auditOpensReadWrite(call map[string]string) bool {
+	arg := auditOpenFlags[call["arch"]+":"+call["syscall"]]
+	flags, err := strconv.ParseUint(call[arg], 16, 64)
+	return arg != "" && err == nil && flags&3 == 2
+}
+
+func auditFileItem(paths []map[string]string) map[string]string {
+	for i := len(paths) - 1; i >= 0; i-- {
+		if paths[i]["nametype"] != "PARENT" {
+			return paths[i]
+		}
+	}
+	return paths[len(paths)-1]
+}
+
+func applyAuditCall(ev *Event, call map[string]string, records map[string]map[string]string) {
 	ev.StatusID = StatusFailure
 	if call["success"] == "yes" {
 		ev.StatusID = StatusSuccess
@@ -67,8 +160,6 @@ func applyAuditExec(ev *Event, records map[string]map[string]string) {
 	if pid, err := strconv.Atoi(call["pid"]); err == nil {
 		ev.ProcessID = pid
 	}
-	ev.CommandLine = auditCommandLine(argv)
-	ev.Message = ev.CommandLine
 
 	ev.Username = auditUser(call, "uid", "UID")
 	setAuditParsed(ev, "login_user", auditUser(call, "auid", "AUID"))

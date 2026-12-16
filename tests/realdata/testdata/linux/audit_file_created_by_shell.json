@@ -1,0 +1,21 @@
+{
+  "collector": "auditd",
+  "path": "/var/log/audit/audit.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-16T05:59:10Z",
+  "line": "node=jetson01 type=SYSCALL msg=audit(1797400749.333:1810): arch=c00000b7 syscall=56 success=yes exit=3 a0=ffffffffffffff9c a1=559df41f10 a2=441 a3=1b6 items=2 ppid=3481 pid=3721 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts0 ses=1761 comm=\"bash\" exe=\"/bin/bash\" key=\"ravnd_file_write\" AUID=\"operator\" UID=\"operator\" EUID=\"operator\" type=CWD msg=audit(1797400749.333:1810): cwd=\"/home/operator\" type=PATH msg=audit(1797400749.333:1810): item=0 name=\"/tmp/ravnd-lab-files/.ssh/\" inode=768 dev=b3:01 mode=040775 ouid=1000 ogid=1000 rdev=00:00 nametype=PARENT type=PATH msg=audit(1797400749.333:1810): item=1 name=\"/tmp/ravnd-lab-files/.ssh/authorized_keys\" inode=771 dev=b3:01 mode=0100664 ouid=1000 ogid=1000 rdev=00:00 nametype=CREATE type=PROCTITLE msg=audit(1797400749.333:1810): proctitle=62617368002F686F6D652F6F70657261746F722F7365742E7368",
+  "expect": {
+    "timestamp": "2026-12-16T05:59:09.333Z",
+    "host": "jetson01",
+    "class_uid": "1001",
+    "status_id": "1",
+    "username": "operator",
+    "process_name": "bash",
+    "command_line": "bash /home/operator/set.sh",
+    "message": "/bin/bash write /tmp/ravnd-lab-files/.ssh/authorized_keys",
+    "parsed.file": "/tmp/ravnd-lab-files/.ssh/authorized_keys",
+    "parsed.access": "write",
+    "parsed.file_change": "created",
+    "parsed.exe": "/bin/bash"
+  }
+}

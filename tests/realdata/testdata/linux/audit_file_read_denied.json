@@ -1,0 +1,16 @@
+{
+  "collector": "auditd",
+  "path": "/var/log/audit/audit.log",
+  "agent_id": "agent-jetson01",
+  "sent_at": "2026-12-16T05:59:10Z",
+  "line": "node=jetson01 type=SYSCALL msg=audit(1797400749.377:1825): arch=c00000b7 syscall=56 success=no exit=-13 a0=ffffffffffffff9c a1=7fd85646c7 a2=0 a3=0 items=1 ppid=3721 pid=3742 auid=1000 uid=1000 gid=1000 euid=1000 suid=1000 fsuid=1000 egid=1000 sgid=1000 fsgid=1000 tty=pts0 ses=1761 comm=\"cat\" exe=\"/bin/cat\" key=\"ravnd_file_read\" AUID=\"operator\" UID=\"operator\" EUID=\"operator\" type=CWD msg=audit(1797400749.377:1825): cwd=\"/home/operator\" type=PATH msg=audit(1797400749.377:1825): item=0 name=\"/tmp/ravnd-lab-files/.ssh/id_ed25519\" inode=769 dev=b3:01 mode=0100000 ouid=1000 ogid=1000 rdev=00:00 nametype=NORMAL type=PROCTITLE msg=audit(1797400749.377:1825): proctitle=636174002F746D702F7261766E642D6C61622D66696C65732F2E7373682F69645F65643235353139",
+  "expect": {
+    "timestamp": "2026-12-16T05:59:09.377Z",
+    "class_uid": "1001",
+    "status_id": "2",
+    "username": "operator",
+    "process_name": "cat",
+    "parsed.file": "/tmp/ravnd-lab-files/.ssh/id_ed25519",
+    "parsed.access": "read"
+  }
+}

@@ -20,6 +20,7 @@ const (
 
 const (
 	ClassUnknown          = 0
+	ClassFileActivity     = 1001
 	ClassProcessActivity  = 1007
 	ClassDetectionFinding = 2004
 	ClassAccountChange    = 3001

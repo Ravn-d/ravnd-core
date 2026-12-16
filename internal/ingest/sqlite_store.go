@@ -135,6 +135,8 @@ func legacyEventType(classUID int) string {
 		return "authentication"
 	case logparse.ClassAuthorizeSession:
 		return "privilege_escalation"
+	case logparse.ClassFileActivity:
+		return "file_access"
 	case logparse.ClassProcessActivity:
 		return "process_execution"
 	case logparse.ClassNetworkActivity:
