@@ -5,6 +5,7 @@ description: >
   One address failed SSH authentication on one host at least 5 times in 10
   minutes. A person who mistypes a password stops after two or three tries;
   a tool such as Hydra does not.
+feature: auth
 severity: high
 kind: threshold
 match:

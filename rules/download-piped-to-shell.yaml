@@ -5,6 +5,7 @@ description: >
   A shell command gave the output of curl or wget to a shell. The host then
   runs a program from the network that nobody could read first. Some
   installers work this way, and so do attackers.
+feature: programs
 severity: medium
 kind: match
 match:

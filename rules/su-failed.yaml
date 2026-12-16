@@ -5,6 +5,7 @@ description: >
   A user tried to switch to another account with su and gave a wrong
   password. One failure is often a typing mistake, so the severity is low. It
   is worth a look when the target is an administrator account.
+feature: auth
 severity: low
 kind: match
 match:

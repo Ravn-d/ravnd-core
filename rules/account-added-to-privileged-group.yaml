@@ -5,6 +5,7 @@ description: >
   A user was added to a group such as sudo, wheel or docker. Membership in
   these groups gives full control of the host, so every change is worth a
   look.
+feature: auth
 severity: high
 kind: match
 match:

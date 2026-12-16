@@ -4,6 +4,7 @@ title: Shell connected to a network address
 description: >
   A shell command sends the input and output of a shell to /dev/tcp or
   /dev/udp. That is a reverse shell made with bash alone, with no extra tool.
+feature: programs
 severity: high
 kind: match
 match:

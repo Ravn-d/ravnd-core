@@ -6,6 +6,7 @@ description: >
   from people and from services. After that, it raises this alert when a
   program that never ran as root on this host does so. A software update
   can cause it. So can an attacker who became root.
+feature: programs
 severity: low
 kind: first_seen
 match:

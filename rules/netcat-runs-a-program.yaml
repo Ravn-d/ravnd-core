@@ -5,6 +5,7 @@ description: >
   netcat was started with the option that connects a program to the network
   connection. With a shell as the program, this is a reverse shell: the
   attacker types commands on this host from another machine.
+feature: programs
 severity: high
 kind: match
 match:

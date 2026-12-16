@@ -5,6 +5,7 @@ description: >
   Python was started with a one-line program that opens a terminal with the
   pty module. An attacker does this to turn a simple remote shell into a full
   terminal.
+feature: programs
 severity: medium
 kind: match
 match:

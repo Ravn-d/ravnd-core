@@ -5,6 +5,7 @@ description: >
   A shell command added text to an authorized_keys file. Each key in that
   file can log in over SSH without a password. An attacker adds a key to come
   back later.
+feature: programs
 severity: medium
 kind: match
 match:

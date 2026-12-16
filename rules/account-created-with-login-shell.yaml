@@ -5,6 +5,7 @@ description: >
   A new user account with a login shell was created. Packages create service
   accounts all the time, but those have no login shell. A new account that
   can log in should be one that an administrator meant to create.
+feature: auth
 severity: medium
 kind: match
 match:

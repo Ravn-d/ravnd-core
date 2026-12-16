@@ -5,6 +5,7 @@ description: >
   systemctl stopped, disabled or masked a service that records or blocks
   activity, or that runs scheduled jobs. An attacker does this to work without
   being seen.
+feature: programs
 severity: high
 kind: match
 match:

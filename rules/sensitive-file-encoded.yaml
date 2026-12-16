@@ -5,6 +5,7 @@ description: >
   A tool that turns data into text, such as xxd or base64, read a file with
   accounts, passwords or keys. An attacker encodes such a file to send it out
   through a channel that carries only text.
+feature: programs
 severity: medium
 kind: match
 match:

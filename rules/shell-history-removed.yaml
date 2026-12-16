@@ -4,6 +4,7 @@ title: Shell history removed or sent to nowhere
 description: >
   The file that keeps the commands of a user was deleted, emptied or replaced
   by a link. An attacker does this to hide the commands that were run.
+feature: programs
 severity: medium
 kind: match
 match:

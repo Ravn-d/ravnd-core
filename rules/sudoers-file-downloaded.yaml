@@ -5,6 +5,7 @@ description: >
   curl or wget wrote a file from the network into the sudoers files. Those
   files decide who can run commands as root, so the download can give an
   attacker root rights.
+feature: programs
 severity: high
 kind: match
 match:

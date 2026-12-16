@@ -5,6 +5,7 @@ description: >
   find was used to list the programs that run with the rights of their owner.
   An attacker does this to look for a way to become root. An administrator can
   do it during a security check.
+feature: programs
 severity: low
 kind: match
 match:

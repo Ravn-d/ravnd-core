@@ -5,6 +5,7 @@ description: >
   chmod gave a file the setuid or setgid bit. The file then runs with the
   rights of its owner, whoever starts it. An attacker uses this to keep root
   rights.
+feature: programs
 severity: high
 kind: match
 match:

@@ -34,6 +34,9 @@ func (r Rule) Validate() error {
 	if r.Origin != "" && r.Origin != OriginSigma {
 		add("origin %q must be empty or %q", r.Origin, OriginSigma)
 	}
+	if r.Feature != "" && !slices.Contains(Features, r.Feature) {
+		add("feature %q must be empty or one of %s", r.Feature, strings.Join(Features, ", "))
+	}
 	if r.Match.IsEmpty() && len(r.AllOf)+len(r.AnyOf) == 0 {
 		add("match is empty, so the rule would fire on every event")
 	}

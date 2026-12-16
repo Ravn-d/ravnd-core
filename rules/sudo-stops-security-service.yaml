@@ -5,6 +5,7 @@ description: >
   A user ran sudo to stop, disable or mask a service that records or blocks
   activity, such as auditd, rsyslog, the firewall or the ravnd agent. An
   attacker does this to work without being seen.
+feature: auth
 severity: high
 kind: match
 match:

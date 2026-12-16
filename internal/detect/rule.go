@@ -29,6 +29,7 @@ type Rule struct {
 	Author      string     `yaml:"author"`
 	Reference   string     `yaml:"reference"`
 	Severity    string     `yaml:"severity"`
+	Feature     string     `yaml:"feature"`
 	Kind        Kind       `yaml:"kind"`
 	Match       Match      `yaml:"match"`
 	Not         Match      `yaml:"not"`

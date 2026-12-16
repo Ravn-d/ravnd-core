@@ -6,6 +6,7 @@ description: >
   After that, it raises this alert when a user runs a program that this user
   never ran on this host before. A new tool is often normal. It is also the
   first thing an attacker does with a stolen account.
+feature: programs
 severity: low
 kind: first_seen
 match:

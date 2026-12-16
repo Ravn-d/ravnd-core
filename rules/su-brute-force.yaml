@@ -5,6 +5,7 @@ description: >
   One user gave a wrong password to su at least 3 times in 5 minutes on one
   host. This is how someone who already has a shell tries to get into another
   account.
+feature: auth
 severity: medium
 kind: threshold
 match:

@@ -5,6 +5,7 @@ description: >
   One address tried at least 4 different user names that do not exist on the
   host in 10 minutes. A person who mistypes a name tries one or two. A scanner
   goes through a list of common names such as admin, test and postgres.
+feature: auth
 severity: medium
 kind: threshold
 match:
