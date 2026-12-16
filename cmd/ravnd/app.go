@@ -185,6 +185,7 @@ func (a *App) setupRoutes(mux *http.ServeMux) {
 	tokens := agentauth.NewStore(a.provider.GetDB())
 	store := ingest.NewSQLiteStore(a.provider.GetDB()).WithDetector(a.detector)
 	mux.Handle("POST /api/v1/logs/ingest", a.whenReceiverOn(agentauth.Require(tokens, a.logger, ingest.NewHandler(store, a.logger))))
+	mux.Handle("POST /loki/api/v1/push", a.whenReceiverOn(agentauth.Require(tokens, a.logger, ingest.NewLokiHandler(store, a.logger))))
 	mux.Handle("GET /api/v1/status", agentauth.Require(tokens, a.logger, http.HandlerFunc(a.handleStatus)))
 }
 

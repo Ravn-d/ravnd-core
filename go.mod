@@ -3,9 +3,11 @@ module github.com/Ravn-d/ravnd-core
 go 1.26.12
 
 require (
+	github.com/klauspost/compress v1.21.0
 	github.com/spf13/cobra v1.9.1
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/term v0.47.0
+	google.golang.org/protobuf v1.36.12
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2
 	modernc.org/sqlite v1.29.0
