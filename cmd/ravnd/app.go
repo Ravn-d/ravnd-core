@@ -51,6 +51,11 @@ type App struct {
 	mu          sync.Mutex
 	running     bool
 	receiverOff atomic.Bool
+	metrics     *metricsCounters
+	metricsMu   sync.Mutex
+	metricsSrv  *http.Server
+	metricsAddr string
+	startedAt   time.Time
 }
 
 func NewApp(provider *sqlite.SQLiteProvider, appCfg AppConfig) *App {
@@ -60,6 +65,7 @@ func NewApp(provider *sqlite.SQLiteProvider, appCfg AppConfig) *App {
 	}
 	return &App{
 		provider: provider, appConfig: appCfg, logger: logger, detector: detect.NewDetector(appCfg.Rules),
+		metrics: newMetricsCounters(), startedAt: time.Now().UTC(),
 		status: rulesStatus{At: time.Now().UTC(), Rules: len(appCfg.Rules)},
 	}
 }
@@ -73,6 +79,9 @@ func (a *App) Start(ctx context.Context) error {
 	}
 
 	if err := a.applyParts(ctx); err != nil {
+		return err
+	}
+	if err := a.applyMetrics(ctx); err != nil {
 		return err
 	}
 	mux := http.NewServeMux()
@@ -159,6 +168,9 @@ func (a *App) Stop(ctx context.Context) error {
 			a.logger.Printf("HTTP server shutdown error: %v\n", err)
 		}
 	}
+	a.metricsMu.Lock()
+	a.stopMetricsLocked(ctx)
+	a.metricsMu.Unlock()
 
 	if err := a.provider.Checkpoint(ctx); err != nil {
 		a.logger.Printf("Database checkpoint error: %v\n", err)
@@ -183,9 +195,9 @@ func (a *App) setupRoutes(mux *http.ServeMux) {
 	})
 
 	tokens := agentauth.NewStore(a.provider.GetDB())
-	store := ingest.NewSQLiteStore(a.provider.GetDB()).WithDetector(a.detector)
-	mux.Handle("POST /api/v1/logs/ingest", a.whenReceiverOn(agentauth.Require(tokens, a.logger, ingest.NewHandler(store, a.logger))))
-	mux.Handle("POST /loki/api/v1/push", a.whenReceiverOn(agentauth.Require(tokens, a.logger, ingest.NewLokiHandler(store, a.logger))))
+	store := countingStore{inner: ingest.NewSQLiteStore(a.provider.GetDB()).WithDetector(a.detector), counters: a.metrics}
+	mux.Handle("POST /api/v1/logs/ingest", a.countRefusals(a.whenReceiverOn(agentauth.Require(tokens, a.logger, ingest.NewHandler(store, a.logger)))))
+	mux.Handle("POST /loki/api/v1/push", a.countRefusals(a.whenReceiverOn(agentauth.Require(tokens, a.logger, ingest.NewLokiHandler(store, a.logger)))))
 	mux.Handle("GET /api/v1/status", agentauth.Require(tokens, a.logger, http.HandlerFunc(a.handleStatus)))
 }
 
@@ -242,6 +254,9 @@ func (a *App) swapRules(ctx context.Context) (int, error) {
 		return current, err
 	}
 	if err := a.applyParts(ctx); err != nil {
+		return current, err
+	}
+	if err := a.applyMetrics(ctx); err != nil {
 		return current, err
 	}
 	if err := detect.CheckAll(ctx, loaded); err != nil {
