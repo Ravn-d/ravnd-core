@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Ravn-d/ravnd-core/internal/agentauth"
@@ -38,17 +39,18 @@ type AppConfig struct {
 }
 
 type App struct {
-	provider   *sqlite.SQLiteProvider
-	appConfig  AppConfig
-	logger     *log.Logger
-	detector   *detect.Detector
-	statusMu   sync.Mutex
-	status     rulesStatus
-	httpServer *http.Server
-	stopJobs   context.CancelFunc
-	jobsDone   sync.WaitGroup
-	mu         sync.Mutex
-	running    bool
+	provider    *sqlite.SQLiteProvider
+	appConfig   AppConfig
+	logger      *log.Logger
+	detector    *detect.Detector
+	statusMu    sync.Mutex
+	status      rulesStatus
+	httpServer  *http.Server
+	stopJobs    context.CancelFunc
+	jobsDone    sync.WaitGroup
+	mu          sync.Mutex
+	running     bool
+	receiverOff atomic.Bool
 }
 
 func NewApp(provider *sqlite.SQLiteProvider, appCfg AppConfig) *App {
@@ -70,6 +72,9 @@ func (a *App) Start(ctx context.Context) error {
 		return errors.New("application already running")
 	}
 
+	if err := a.applyParts(ctx); err != nil {
+		return err
+	}
 	mux := http.NewServeMux()
 	a.setupRoutes(mux)
 
@@ -172,14 +177,14 @@ func (a *App) writeJSON(w http.ResponseWriter, body string) {
 }
 
 func (a *App) setupRoutes(mux *http.ServeMux) {
-	mux.Handle("POST /api/v1/agents/enroll", agentauth.NewEnrollHandler(agentauth.NewStore(a.provider.GetDB()), a.logger))
+	mux.Handle("POST /api/v1/agents/enroll", a.whenReceiverOn(agentauth.NewEnrollHandler(agentauth.NewStore(a.provider.GetDB()), a.logger)))
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		a.writeJSON(w, `{"status":"ok"}`)
 	})
 
 	tokens := agentauth.NewStore(a.provider.GetDB())
 	store := ingest.NewSQLiteStore(a.provider.GetDB()).WithDetector(a.detector)
-	mux.Handle("POST /api/v1/logs/ingest", agentauth.Require(tokens, a.logger, ingest.NewHandler(store, a.logger)))
+	mux.Handle("POST /api/v1/logs/ingest", a.whenReceiverOn(agentauth.Require(tokens, a.logger, ingest.NewHandler(store, a.logger))))
 	mux.Handle("GET /api/v1/status", agentauth.Require(tokens, a.logger, http.HandlerFunc(a.handleStatus)))
 }
 
@@ -233,6 +238,9 @@ func (a *App) swapRules(ctx context.Context) (int, error) {
 	}
 	loaded, err := a.appConfig.LoadRules()
 	if err != nil {
+		return current, err
+	}
+	if err := a.applyParts(ctx); err != nil {
 		return current, err
 	}
 	if err := detect.CheckAll(ctx, loaded); err != nil {

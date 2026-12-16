@@ -65,14 +65,14 @@ var featuresDisableCmd = &cobra.Command{
 
 var featuresExportCmd = &cobra.Command{
 	Use:   "export",
-	Short: "Print the feature and rule choices as YAML, for git or a configuration tool",
+	Short: "Print the feature, rule and server part choices as YAML, for git or a configuration tool",
 	Args:  cobra.NoArgs,
 	RunE:  runFeaturesExport,
 }
 
 var featuresImportCmd = &cobra.Command{
 	Use:   "import FILE",
-	Short: "Replace the feature and rule choices with the ones in a YAML file",
+	Short: "Replace the feature, rule and server part choices with the ones in a YAML file",
 	Args:  cobra.ExactArgs(1),
 	RunE:  runFeaturesImport,
 }
@@ -131,19 +131,38 @@ func writeSelection(ctx context.Context, db *sql.DB, sel detect.Selection) error
 	return nil
 }
 
-func currentSelection(ctx context.Context) (sel detect.Selection, err error) {
+type choices struct {
+	sel      detect.Selection
+	partsOff []string
+}
+
+func readChoices(ctx context.Context, db *sql.DB) (choices, error) {
+	sel, err := readSelection(ctx, db)
+	if err != nil {
+		return choices{}, err
+	}
+	partsOff, err := readPartsOff(ctx, db)
+	return choices{sel: sel, partsOff: partsOff}, err
+}
+
+func currentSelection(ctx context.Context) (detect.Selection, error) {
+	c, err := currentChoices(ctx)
+	return c.sel, err
+}
+
+func currentChoices(ctx context.Context) (c choices, err error) {
 	if _, statErr := os.Stat(dbPath); errors.Is(statErr, os.ErrNotExist) {
-		return detect.Selection{}, nil
+		return choices{}, nil
 	}
 	provider, err := openProvider(ctx, true)
 	if err != nil {
-		return detect.Selection{}, err
+		return choices{}, err
 	}
 	defer closer.Join(&err, provider, "database")
-	return readSelection(ctx, provider.GetDB())
+	return readChoices(ctx, provider.GetDB())
 }
 
-func changeSelection(cmd *cobra.Command, change func(*detect.Selection) error) (err error) {
+func changeChoices(cmd *cobra.Command, change func(*choices) error) (err error) {
 	provider, err := openProvider(cmd.Context(), false)
 	if err != nil {
 		return err
@@ -152,20 +171,23 @@ func changeSelection(cmd *cobra.Command, change func(*detect.Selection) error) (
 	if err := provider.RunMigrations(cmd.Context()); err != nil {
 		return fmt.Errorf("failed to run migrations: %w", err)
 	}
-	sel, err := readSelection(cmd.Context(), provider.GetDB())
+	c, err := readChoices(cmd.Context(), provider.GetDB())
 	if err != nil {
 		return err
 	}
-	if err := change(&sel); err != nil {
+	if err := change(&c); err != nil {
 		return err
 	}
-	if err := writeSelection(cmd.Context(), provider.GetDB(), sel); err != nil {
+	if err := writeSelection(cmd.Context(), provider.GetDB(), c.sel); err != nil {
 		return err
 	}
-	return tellServer(cmd)
+	if err := writePartsOff(cmd.Context(), provider.GetDB(), c.partsOff); err != nil {
+		return err
+	}
+	return tellServer(cmd, c)
 }
 
-func tellServer(cmd *cobra.Command) (err error) {
+func tellServer(cmd *cobra.Command, c choices) (err error) {
 	w := textout.New(cmd.OutOrStdout())
 	defer closer.JoinFunc(&err, w.Close, "output")
 	report, err := askControl(cmd.Context(), http.MethodPost, controlReloadPath)
@@ -179,7 +201,7 @@ func tellServer(cmd *cobra.Command) (err error) {
 	if report.Status.Error != "" {
 		return fmt.Errorf("saved, but the running server keeps its %d rules, because the rule set has problems:\n%s", report.Status.Rules, report.Status.Error)
 	}
-	w.Printf("Saved. The running server now uses %d rules.\n", report.Status.Rules)
+	w.Printf("Saved. The running server now uses %d rules, and its receiver is %s.\n", report.Status.Rules, onOff(!slices.Contains(c.partsOff, partReceiver)))
 	return nil
 }
 
@@ -194,8 +216,8 @@ func setFeature(cmd *cobra.Command, name string, on bool) error {
 	if err := knownFeature(name); err != nil {
 		return err
 	}
-	return changeSelection(cmd, func(sel *detect.Selection) error {
-		sel.FeaturesOff = toggle(sel.FeaturesOff, name, on)
+	return changeChoices(cmd, func(c *choices) error {
+		c.sel.FeaturesOff = toggle(c.sel.FeaturesOff, name, on)
 		return nil
 	})
 }
@@ -209,9 +231,9 @@ func setRule(cmd *cobra.Command, id string, on bool) error {
 	if i < 0 {
 		return fmt.Errorf("no rule with the id %q; see: ravnd rules list", id)
 	}
-	return changeSelection(cmd, func(sel *detect.Selection) error {
-		sel.RulesOff = toggle(sel.RulesOff, id, on)
-		if on && slices.Contains(sel.FeaturesOff, loaded[i].Feature) {
+	return changeChoices(cmd, func(c *choices) error {
+		c.sel.RulesOff = toggle(c.sel.RulesOff, id, on)
+		if on && slices.Contains(c.sel.FeaturesOff, loaded[i].Feature) {
 			return fmt.Errorf("the rule %s belongs to the feature %s, which is off; run: ravnd features enable %s", id, loaded[i].Feature, loaded[i].Feature)
 		}
 		return nil
@@ -283,14 +305,19 @@ func onOff(on bool) string {
 type selectionFile struct {
 	Features map[string]string `yaml:"features"`
 	Rules    map[string]string `yaml:"rules,omitempty"`
+	Parts    map[string]string `yaml:"parts,omitempty"`
 }
 
 func runFeaturesExport(cmd *cobra.Command, _ []string) error {
-	sel, err := currentSelection(cmd.Context())
+	c, err := currentChoices(cmd.Context())
 	if err != nil {
 		return err
 	}
-	file := selectionFile{Features: map[string]string{}, Rules: map[string]string{}}
+	sel := c.sel
+	file := selectionFile{Features: map[string]string{}, Rules: map[string]string{}, Parts: map[string]string{}}
+	for _, name := range serverParts {
+		file.Parts[name] = onOff(!slices.Contains(c.partsOff, name))
+	}
 	for _, name := range detect.Features {
 		file.Features[name] = onOff(!slices.Contains(sel.FeaturesOff, name))
 	}
@@ -322,11 +349,12 @@ func runFeaturesImport(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	sel, err := selectionFromFile(file, loaded)
-	if err != nil {
+	partsOff, partProblems := offList(file.Parts, "part", knownPart)
+	if err := errors.Join(append([]error{err}, partProblems...)...); err != nil {
 		return fmt.Errorf("%s: %w", args[0], err)
 	}
-	return changeSelection(cmd, func(current *detect.Selection) error {
-		*current = sel
+	return changeChoices(cmd, func(current *choices) error {
+		*current = choices{sel: sel, partsOff: partsOff}
 		return nil
 	})
 }
