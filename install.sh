@@ -171,7 +171,8 @@ Usage:
                              installs auditd when it is missing, and adds one audit rule.
   install.sh agent --files ...   Also record reads and changes of password and key files,
                              such as ~/.ssh, ~/.aws and /etc/shadow, plus the paths in
-                             /etc/ravnd/watch.list. Run it again to apply changes.
+                             /etc/ravnd/watch.list. It checks the paths again at boot
+                             and every 5 minutes.
   install.sh update          Show the installed version and the newest version, and ask
                              before it installs the newest one. Data and config stay.
   install.sh uninstall       Remove the programs and services. Data and config stay.
@@ -868,6 +869,7 @@ uninstall() {
 	banner "uninstaller"
 	remove_service ravnd-agent
 	remove_service ravnd
+	remove_watches
 	remove_program ravnd
 	remove_program ravnd-agent
 	if [ "$PURGE" = yes ]; then
@@ -1192,25 +1194,43 @@ setup_programs() {
 	audit_notes
 }
 
-watch_candidates() {
-	getent passwd | awk -F: '($3 == 0 || ($3 >= 1000 && $3 < 65534)) && $7 !~ /(nologin|false)$/ { print $6 }' |
-		while IFS= read -r home; do
-			for item in .ssh .aws .config/gcloud .azure .kube .docker/config.json .netrc .gnupg; do
-				printf '%s/%s\n' "$home" "$item"
-			done
-		done
-	printf '%s\n' /etc/shadow /etc/sudoers /etc/sudoers.d
-	as_root cat "$WATCH_LIST" 2>/dev/null | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep '^/' || true
-}
+watch_units() {
+	cat <<UNIT | as_root tee "$UNIT_DIR/ravnd-watches-boot.service" >/dev/null
+[Unit]
+Description=ravnd: write the audit watches for password and key files before auditd starts
+DefaultDependencies=no
+After=local-fs.target
+Before=auditd.service audit-rules.service
 
-files_rules() {
-	watch_candidates | sort -u | while IFS= read -r path; do
-		case "$path" in *[[:space:]]*) continue ;; esac
-		as_root test -e "$path" || continue
-		printf -- '-w %s -p r -k ravnd_file_read\n' "$path"
-		printf -- '-w %s -p w -k ravnd_file_write\n' "$path"
-		printf -- '-w %s -p a -k ravnd_file_attr\n' "$path"
-	done
+[Service]
+Type=oneshot
+ExecStart=$INSTALL_DIR/ravnd-agent -watches -no-load
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+	cat <<UNIT | as_root tee "$UNIT_DIR/ravnd-watches.service" >/dev/null
+[Unit]
+Description=ravnd: refresh the audit watches for password and key files
+
+[Service]
+Type=oneshot
+ExecStart=$INSTALL_DIR/ravnd-agent -watches
+UNIT
+	cat <<UNIT | as_root tee "$UNIT_DIR/ravnd-watches.timer" >/dev/null
+[Unit]
+Description=ravnd: refresh the audit watches every 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+	as_root systemctl daemon-reload
+	as_root systemctl enable ravnd-watches-boot.service >/dev/null 2>&1
+	as_root systemctl enable --now ravnd-watches.timer >/dev/null 2>&1
 }
 
 setup_files() {
@@ -1219,28 +1239,40 @@ setup_files() {
 	step "Watch password and key files"
 	if ! as_root test -f "$WATCH_LIST"; then
 		printf '%s\n' "# Extra files and folders for ravnd to watch. One full path on each line." \
-			"# Run 'install.sh agent --files' again after you change this file." |
+			"# ravnd reads this file again every 5 minutes." |
 			as_root tee "$WATCH_LIST" >/dev/null
 		as_root chmod 0644 "$WATCH_LIST"
 	fi
-	files_rules | as_root tee "$FILES_RULES" >/dev/null
-	as_root chmod 0640 "$FILES_RULES"
-	if command -v augenrules >/dev/null 2>&1; then
-		as_root augenrules --load >/dev/null 2>&1 || true
-	else
-		for key in ravnd_file_read ravnd_file_write ravnd_file_attr; do
-			as_root auditctl -D -k "$key" >/dev/null 2>&1 || true
-		done
-		as_root auditctl -R "$FILES_RULES" >/dev/null 2>&1 || true
-	fi
-	as_root auditctl -l 2>/dev/null | grep -q ravnd_file_read ||
-		fail "the watch rules did not load. Look at: sudo auditctl -l"
+	result="$(as_root "$INSTALL_DIR/ravnd-agent" -watches 2>&1)" ||
+		fail "the watch rules did not load: $result"
 	as_root install -m 0644 /dev/null "$PROGRAMS_MARK"
-	ok "$(as_root grep -c ravnd_file_read "$FILES_RULES") paths"
+	ok "$result"
 	note "Add your own paths to $WATCH_LIST."
-	note "Run this again after you add a path, a user, or a folder such as ~/.aws."
+	if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+		watch_units
+		note "ravnd checks the watched paths at boot and every 5 minutes, so new accounts and folders are added."
+	else
+		note "systemd was not found: run this again after you add a path, a user, or a folder such as ~/.aws."
+	fi
 	audit_notes
 }
+
+remove_watches() {
+	[ -f "$UNIT_DIR/ravnd-watches.timer" ] || [ -f "$FILES_RULES" ] || [ -f "$AUDIT_RULES" ] || return 0
+	get_root
+	step "Remove audit rules and watches"
+	for unit in ravnd-watches.timer ravnd-watches.service ravnd-watches-boot.service; do
+		as_root systemctl disable --now "$unit" >/dev/null 2>&1 || true
+		as_root rm -f "$UNIT_DIR/$unit"
+	done
+	command -v systemctl >/dev/null 2>&1 && as_root systemctl daemon-reload >/dev/null 2>&1 || true
+	as_root rm -f "$FILES_RULES" "$AUDIT_RULES" "$PROGRAMS_MARK"
+	for key in ravnd_file_read ravnd_file_write ravnd_file_attr ravnd_exec; do
+		as_root auditctl -D -k "$key" >/dev/null 2>&1 || true
+	done
+	ok
+}
+
 
 audit_notes() {
 	if as_root auditctl -l 2>/dev/null | grep -q 'never,task'; then
