@@ -8,6 +8,9 @@ VERSION="${RAVND_VERSION:-}"
 TAG=""
 WANT_PROGRAMS="no"
 WANT_FILES="no"
+NO_PROGRAMS="no"
+NO_FILES="no"
+FEATURES="${RAVND_FEATURES:-}"
 AUDIT_RULES="/etc/audit/rules.d/ravnd.rules"
 PROGRAMS_MARK="/etc/ravnd/record-programs"
 FILES_RULES="/etc/audit/rules.d/ravnd-files.rules"
@@ -160,6 +163,8 @@ Usage:
   install.sh --address NAME  The name or IP address that hosts use to reach this server.
   install.sh --keep PERIOD   How long a new server keeps logs: for example 90d, 1y or forever.
                              Default: 90d. An existing server keeps its own setting.
+  install.sh --features LIST Turn on only these features, for example auth or auth,programs.
+                             The others are turned off. Default: all (auth,programs,files).
   install.sh --no-service    Install the ravnd program only.
   install.sh --no-enroll     Do not make a join code for a first host at the end.
   install.sh agent --server URL --join CODE --fingerprint FP
@@ -173,6 +178,8 @@ Usage:
                              such as ~/.ssh, ~/.aws and /etc/shadow, plus the paths in
                              /etc/ravnd/watch.list. It checks the paths again at boot
                              and every 5 minutes.
+  install.sh agent --no-programs   Stop recording program starts on this host.
+  install.sh agent --no-files      Stop watching password and key files on this host.
   install.sh update          Show the installed version and the newest version, and ask
                              before it installs the newest one. Data and config stay.
   install.sh uninstall       Remove the programs and services. Data and config stay.
@@ -185,6 +192,7 @@ Settings (environment variables):
   RAVND_INSTALL_DIR   Where to put the program. Default: /usr/local/bin.
   RAVND_PORT          The port of the server service. Default: 8080, or the next free port.
   RAVND_KEEP          The same as --keep.
+  RAVND_FEATURES      The same as --features.
   NO_COLOR            Set it to print without colors.
 
 The script checks the SHA-256 checksum of every file before it installs anything.
@@ -734,6 +742,35 @@ set_retention() {
 	fi
 }
 
+set_features() {
+	[ -n "$FEATURES" ] || return 0
+	if ! has_command features; then
+		note "This ravnd has no features command, so --features was not applied."
+		return 0
+	fi
+	step "Turn on features"
+	for name in auth programs files; do
+		case ",$FEATURES," in
+			*",$name,"*) action="enable" ;;
+			*) action="disable" ;;
+		esac
+		as_root "$INSTALL_DIR/ravnd" features "$action" "$name" >/dev/null 2>&1 ||
+			fail "could not $action the feature $name. Look at: sudo ravnd features list"
+	done
+	ok "$FEATURES"
+}
+
+check_choice_options() {
+	for name in $(printf '%s' "$FEATURES" | tr ',' ' '); do
+		case "$name" in
+			auth | programs | files) ;;
+			*) fail "--features: unknown feature '$name'. The features are auth, programs and files." ;;
+		esac
+	done
+	[ "$WANT_PROGRAMS$NO_PROGRAMS" != yesyes ] || fail "--programs and --no-programs cannot be used together."
+	[ "$WANT_FILES$NO_FILES" != yesyes ] || fail "--files and --no-files cannot be used together."
+}
+
 has_command() {
 	if [ $# -eq 1 ]; then
 		"$INSTALL_DIR/ravnd" --help 2>/dev/null | grep -q "^  $1 "
@@ -807,6 +844,7 @@ setup_server_service() {
 		fail "the ravnd service did not answer on port $PORT. Its last log lines are above."
 	fi
 	set_retention
+	set_features
 	fingerprint="$(as_root "$INSTALL_DIR/ravnd" tls fingerprint)"
 	cat <<EOF
 $RULE
@@ -955,6 +993,9 @@ install_agent() {
 	install_unit
 	[ "$WANT_PROGRAMS" = no ] || setup_programs
 	[ "$WANT_FILES" = no ] || setup_files
+	[ "$NO_PROGRAMS" = no ] || remove_programs
+	[ "$NO_FILES" = no ] || remove_files
+	[ "$NO_PROGRAMS$NO_FILES" = nono ] || restart_if_active ravnd-agent
 	if [ -n "$JOIN_CODE" ]; then
 		connect_agent
 		return
@@ -1257,19 +1298,50 @@ setup_files() {
 	audit_notes
 }
 
-remove_watches() {
-	[ -f "$UNIT_DIR/ravnd-watches.timer" ] || [ -f "$FILES_RULES" ] || [ -f "$AUDIT_RULES" ] || return 0
-	get_root
-	step "Remove audit rules and watches"
+remove_files_rules() {
 	for unit in ravnd-watches.timer ravnd-watches.service ravnd-watches-boot.service; do
 		as_root systemctl disable --now "$unit" >/dev/null 2>&1 || true
 		as_root rm -f "$UNIT_DIR/$unit"
 	done
 	command -v systemctl >/dev/null 2>&1 && as_root systemctl daemon-reload >/dev/null 2>&1 || true
-	as_root rm -f "$FILES_RULES" "$AUDIT_RULES" "$PROGRAMS_MARK"
-	for key in ravnd_file_read ravnd_file_write ravnd_file_attr ravnd_exec; do
+	as_root rm -f "$FILES_RULES"
+	for key in ravnd_file_read ravnd_file_write ravnd_file_attr; do
 		as_root auditctl -D -k "$key" >/dev/null 2>&1 || true
 	done
+}
+
+remove_programs_rules() {
+	as_root rm -f "$AUDIT_RULES"
+	as_root auditctl -D -k ravnd_exec >/dev/null 2>&1 || true
+}
+
+drop_mark_if_unused() {
+	as_root test -f "$FILES_RULES" || as_root test -f "$AUDIT_RULES" || as_root rm -f "$PROGRAMS_MARK"
+}
+
+remove_programs() {
+	get_root
+	step "Stop recording program starts"
+	remove_programs_rules
+	drop_mark_if_unused
+	ok
+}
+
+remove_files() {
+	get_root
+	step "Stop watching password and key files"
+	remove_files_rules
+	drop_mark_if_unused
+	ok
+}
+
+remove_watches() {
+	[ -f "$UNIT_DIR/ravnd-watches.timer" ] || [ -f "$FILES_RULES" ] || [ -f "$AUDIT_RULES" ] || return 0
+	get_root
+	step "Remove audit rules and watches"
+	remove_files_rules
+	remove_programs_rules
+	as_root rm -f "$PROGRAMS_MARK"
 	ok
 }
 
@@ -1294,17 +1366,20 @@ main() {
 			server | agent | uninstall | update) mode="$1" ;;
 			--programs) WANT_PROGRAMS="yes" ;;
 			--files) WANT_FILES="yes" ;;
+			--no-programs) NO_PROGRAMS="yes" ;;
+			--no-files) NO_FILES="yes" ;;
 			--no-service) WANT_SERVICE="no" ;;
 			--no-enroll) WANT_ENROLL="no" ;;
 			-y | --yes) ASSUME_YES="yes" ;;
 			--purge) PURGE="yes" ;;
-			--server | --join | --fingerprint | --agent-id | --address | --keep)
+			--server | --join | --fingerprint | --agent-id | --address | --keep | --features)
 				[ $# -ge 2 ] || fail "$1 needs a value. See: install.sh --help"
 				case "$1" in
 					--server) JOIN_SERVER="$2" ;;
 					--join) JOIN_CODE="$2" ;;
 					--fingerprint) JOIN_FINGERPRINT="$2" ;;
 					--keep) KEEP="$2" ;;
+					--features) FEATURES="$2" ;;
 					--address) SERVER_HOST="$(clean_address "$2")" || fail "--address must be a host name or an IP address, got: $2" ;;
 					*) JOIN_AGENT_ID="$2" ;;
 				esac
@@ -1314,6 +1389,7 @@ main() {
 		esac
 		shift
 	done
+	check_choice_options
 	case "$mode" in
 		uninstall) uninstall ;;
 		update) update ;;
