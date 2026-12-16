@@ -23,14 +23,14 @@ sh install.sh
 | `--yes` | Do not ask. Use the settings that were found or given. This is also what happens when there is no terminal. |
 | `--address NAME` | The name or IP address that hosts use to reach the server. |
 | `--keep PERIOD` | How long a new server keeps logs, for example `90d`, `1y` or `forever` (default `90d`). |
-| `--features LIST` | **Nightly only.** Turn on only these features, for example `auth` or `auth,programs`; the others are turned off (default: all). See [Built-in rules](rules.md#turn-features-and-rules-on-or-off). |
+| `--features LIST` | Turn on only these features, for example `auth` or `auth,programs`; the others are turned off (default: all). See [Built-in rules](rules.md#turn-features-and-rules-on-or-off). |
 | `--no-service` | Install the server program only. Do not create a service. |
 | `--no-enroll` | Do not make a join code for a first host at the end. |
 | `agent` | Install the agent only. It does not start until it is connected. |
 | `agent --agent-id NAME ...` | Use NAME for this host instead of its host name. |
 | `agent --programs`, `agent --files` | Record program starts, or watch password and key files, on this host. The join line from `ravnd agent enroll` already has these flags when the features are on at the server. |
-| `agent --no-programs`, `agent --no-files` | **Nightly only.** Stop recording program starts, or stop watching password and key files, on this host. |
-| `RAVND_VERSION=0.4.0` | Install one specific version. |
+| `agent --no-programs`, `agent --no-files` | Stop recording program starts, or stop watching password and key files, on this host. |
+| `RAVND_VERSION=0.5.0` | Install one specific version. |
 | `RAVND_INSTALL_DIR=DIR` | Install the program somewhere else. |
 | `RAVND_PORT=8443` | The port of the server service (default 8080, or the next free port). |
 

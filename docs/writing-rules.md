@@ -102,8 +102,6 @@ none_of:                                 # no block can match
 
 ## Rules for new values
 
-**Nightly only.** A 0.4.0 server refuses a rule of this kind.
-
 A rule of the kind `first_seen` fires when a value is new. ravnd keeps a list of the values
 that it saw for each group. It learns for the time in `learn` after the first event of a host,
 and raises no alert in that time. After that, each value that is not in the list raises an

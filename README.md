@@ -15,10 +15,9 @@ them, stores them in SQLite, raises alerts on attacks such as SSH brute force, a
 search them from the command line or from an AI assistant through MCP. Your logs never leave
 your machines.
 
-> **Status: early. The latest release is v0.4.0.** Collection, parsing, storage, search and
-> detection rules for logins and for program runs work and are tested against real devices.
-> See [Limitations](#limitations). Parts marked **Nightly only** are not in 0.4.0 yet. They
-> are in the [nightly build](docs/install.md#nightly-builds) and come with the next release.
+> **Status: early. The latest release is v0.5.0.** Collection, parsing, storage, search and
+> detection rules for logins, program runs and password and key files work and are tested
+> against real devices. See [Limitations](#limitations).
 
 ## What makes ravnd different
 
@@ -29,7 +28,7 @@ your machines.
   checks each one against the logs that you already have. A rule that would fire on your
   normal activity is left out.
 - **It learns what is normal.** A `first_seen` rule learns for 7 days which programs each
-  user runs on each host. After that, it alerts on a program that is new. (**Nightly only**)
+  user runs on each host. After that, it alerts on a program that is new.
 - **One program start is one line.** The agent joins the audit records of each program start
   into one line, with the user, the login user and the full command line.
 - **Your logs stay on your machines.** No cloud, no telemetry, no account.
@@ -146,7 +145,7 @@ ravnd starts with its rules loaded; nothing has to be configured.
 - **From program runs:** reverse shells, Python that opens a terminal, setuid changes and
   searches for setuid programs, downloads piped into a shell or written into the sudoers
   files, SSH keys added, shell history removed, key files encoded, `systemctl` that stops a
-  security service, and programs that run for the first time (**Nightly only**).
+  security service, and programs that run for the first time.
 
 The full list, with the severity of each rule, is in [Built-in rules](docs/rules.md).
 
@@ -171,13 +170,13 @@ sign-in. The only outside connections it makes are the ones you set up yourself 
 
 ## Limitations
 
-- Detection has 22 rules in 0.4.0: SSH, sudo, su and account changes from the login log, and
-  reverse shells, setuid changes, persistence and hidden traces from program runs. The
-  nightly build adds two rules for first-time programs.
+- Detection has 26 built-in rules in 0.5.0: SSH, sudo, su and account changes from the login
+  log (11), reverse shells, setuid changes, persistence, hidden traces and first-time programs
+  from program runs (13), and reads of password and key files (2).
 - The two first-time rules are new. A software update starts programs that are new for a
   host, so these rules can fire after an update. Their severity is low for that reason.
 - Program runs need auditd. The setup by hand is tested on Ubuntu 18.04 (ARM64); the
-  `--programs` option of the install script is new and needs a nightly agent. On Fedora, RHEL and
+  `--programs` option of the install script is new. On Fedora, RHEL and
   similar systems you must remove the default `-a never,task` audit rule and let the agent
   read `/var/log/audit/audit.log`, which only root can read there; ravnd does not do this
   for you yet.

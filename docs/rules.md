@@ -34,10 +34,10 @@ Feature `programs`, from program runs in auditd (see [Record program runs](progr
 | `sensitive-file-encoded` | medium | `xxd`, `base64` or a similar tool reads a password or key file |
 | `download-piped-to-shell` | medium | the output of `curl` or `wget` goes straight into a shell |
 | `search-for-setuid-programs` | low | `find` lists setuid or setgid programs |
-| `first-program-as-root` | low | **Nightly only.** a program runs as root that never ran as root on this host, after 7 days of learning |
-| `first-program-for-user` | low | **Nightly only.** a user runs a program that this user never ran on this host, after 7 days of learning |
+| `first-program-as-root` | low | a program runs as root that never ran as root on this host, after 7 days of learning |
+| `first-program-for-user` | low | a user runs a program that this user never ran on this host, after 7 days of learning |
 
-Feature `files`, from key-file watches (`install.sh agent --files`; **nightly only**):
+Feature `files`, from key-file watches (`install.sh agent --files`):
 
 | Rule | Severity | Fires when |
 |---|---|---|
@@ -50,7 +50,7 @@ ravnd rules list -o table
 
 ## Turn features and rules on or off
 
-**Nightly only.** Turn off a whole feature, or one rule inside a feature that stays on:
+Turn off a whole feature, or one rule inside a feature that stays on:
 
 ```bash
 sudo ravnd features list -o table

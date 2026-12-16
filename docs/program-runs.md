@@ -5,9 +5,9 @@ ravnd can record each program that starts on a host: who started it, as which us
 full command line. The data comes from the Linux audit system (auditd), which is part of the
 kernel on most systems. Eleven of the built-in rules use it (thirteen in the nightly build).
 
-**Nightly only:** the quick way is to add `--programs` to the line that installs the agent, or
-to run this on a host that already has the agent. A 0.4.0 agent ignores it; use the steps by
-hand below, with the agent config.
+The quick way is to add `--programs` to the line that installs the agent, or to run this on a
+host that already has the agent. An agent older than 0.5.0 ignores it; use the steps by hand
+below, with the agent config.
 
 ```bash
 curl -fsSL https://ravnd.ai/install.sh | sudo sh -s agent --programs
@@ -28,7 +28,7 @@ sudo auditctl -l                           # shows the rule
 ```
 
 **2. Tell the agent to read the audit log, and restart it.** Either make the empty file that
-`--programs` makes (**nightly only**):
+`--programs` makes:
 
 ```bash
 sudo touch /etc/ravnd/record-programs

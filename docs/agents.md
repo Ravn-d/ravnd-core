@@ -107,7 +107,7 @@ ravnd agent token revoke <id>     # the agent can no longer send
 
 ## Turn the agent receiver off
 
-**Nightly only.** The receiver is the part of the server that agents enroll with and send logs
+The receiver is the part of the server that agents enroll with and send logs
 to. Turn it off when no ravnd agent sends to this server, for example when the server only gets
 logs from your own stack:
 

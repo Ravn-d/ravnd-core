@@ -1,6 +1,6 @@
 # Use ravnd next to Grafana, Loki and Prometheus
 
-**Nightly only.** If you already run Grafana, Loki, Prometheus and Alloy, keep them. ravnd adds
+If you already run Grafana, Loki, Prometheus and Alloy, keep them. ravnd adds
 what that stack does not do: it reads security log lines into fields (user, source address,
 result), checks them with detection rules that are tested on real lines, learns what is normal
 (`first_seen` rules), and sends alerts to your Alertmanager.
