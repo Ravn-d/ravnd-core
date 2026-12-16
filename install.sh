@@ -7,8 +7,11 @@ INSTALL_DIR="${RAVND_INSTALL_DIR:-/usr/local/bin}"
 VERSION="${RAVND_VERSION:-}"
 TAG=""
 WANT_PROGRAMS="no"
+WANT_FILES="no"
 AUDIT_RULES="/etc/audit/rules.d/ravnd.rules"
 PROGRAMS_MARK="/etc/ravnd/record-programs"
+FILES_RULES="/etc/audit/rules.d/ravnd-files.rules"
+WATCH_LIST="/etc/ravnd/watch.list"
 PORT="${RAVND_PORT:-8080}"
 SERVER_USER="ravnd"
 DATA_DIR="/var/lib/ravnd"
@@ -166,6 +169,9 @@ Usage:
   install.sh agent           Install the Linux agent only. It does not start.
   install.sh agent --programs ...   Also record each program that starts on this host. This
                              installs auditd when it is missing, and adds one audit rule.
+  install.sh agent --files ...   Also record reads and changes of password and key files,
+                             such as ~/.ssh, ~/.aws and /etc/shadow, plus the paths in
+                             /etc/ravnd/watch.list. Run it again to apply changes.
   install.sh update          Show the installed version and the newest version, and ask
                              before it installs the newest one. Data and config stay.
   install.sh uninstall       Remove the programs and services. Data and config stay.
@@ -946,6 +952,7 @@ install_agent() {
 	ok "$CONFIG_DIR"
 	install_unit
 	[ "$WANT_PROGRAMS" = no ] || setup_programs
+	[ "$WANT_FILES" = no ] || setup_files
 	if [ -n "$JOIN_CODE" ]; then
 		connect_agent
 		return
@@ -1182,8 +1189,62 @@ setup_programs() {
 		fail "the audit rule did not load. Look at: sudo auditctl -l"
 	as_root install -m 0644 /dev/null "$PROGRAMS_MARK"
 	ok "$AUDIT_RULES"
+	audit_notes
+}
+
+watch_candidates() {
+	getent passwd | awk -F: '($3 == 0 || ($3 >= 1000 && $3 < 65534)) && $7 !~ /(nologin|false)$/ { print $6 }' |
+		while IFS= read -r home; do
+			for item in .ssh .aws .config/gcloud .azure .kube .docker/config.json .netrc .gnupg; do
+				printf '%s/%s\n' "$home" "$item"
+			done
+		done
+	printf '%s\n' /etc/shadow /etc/sudoers /etc/sudoers.d
+	as_root cat "$WATCH_LIST" 2>/dev/null | sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep '^/' || true
+}
+
+files_rules() {
+	watch_candidates | sort -u | while IFS= read -r path; do
+		case "$path" in *[[:space:]]*) continue ;; esac
+		as_root test -e "$path" || continue
+		printf -- '-w %s -p r -k ravnd_file_read\n' "$path"
+		printf -- '-w %s -p w -k ravnd_file_write\n' "$path"
+		printf -- '-w %s -p a -k ravnd_file_attr\n' "$path"
+	done
+}
+
+setup_files() {
+	get_root
+	install_auditd
+	step "Watch password and key files"
+	if ! as_root test -f "$WATCH_LIST"; then
+		printf '%s\n' "# Extra files and folders for ravnd to watch. One full path on each line." \
+			"# Run 'install.sh agent --files' again after you change this file." |
+			as_root tee "$WATCH_LIST" >/dev/null
+		as_root chmod 0644 "$WATCH_LIST"
+	fi
+	files_rules | as_root tee "$FILES_RULES" >/dev/null
+	as_root chmod 0640 "$FILES_RULES"
+	if command -v augenrules >/dev/null 2>&1; then
+		as_root augenrules --load >/dev/null 2>&1 || true
+	else
+		for key in ravnd_file_read ravnd_file_write ravnd_file_attr; do
+			as_root auditctl -D -k "$key" >/dev/null 2>&1 || true
+		done
+		as_root auditctl -R "$FILES_RULES" >/dev/null 2>&1 || true
+	fi
+	as_root auditctl -l 2>/dev/null | grep -q ravnd_file_read ||
+		fail "the watch rules did not load. Look at: sudo auditctl -l"
+	as_root install -m 0644 /dev/null "$PROGRAMS_MARK"
+	ok "$(as_root grep -c ravnd_file_read "$FILES_RULES") paths"
+	note "Add your own paths to $WATCH_LIST."
+	note "Run this again after you add a path, a user, or a folder such as ~/.aws."
+	audit_notes
+}
+
+audit_notes() {
 	if as_root auditctl -l 2>/dev/null | grep -q 'never,task'; then
-		note "This system has the audit rule '-a never,task', which turns the recording of program starts off."
+		note "This system has the audit rule '-a never,task', which turns this recording off."
 		note "Remove that rule from /etc/audit/rules.d/, then run: sudo augenrules --load"
 	fi
 	if command -v runuser >/dev/null 2>&1 &&
@@ -1200,6 +1261,7 @@ main() {
 			-h | --help | help) usage; exit 0 ;;
 			server | agent | uninstall | update) mode="$1" ;;
 			--programs) WANT_PROGRAMS="yes" ;;
+			--files) WANT_FILES="yes" ;;
 			--no-service) WANT_SERVICE="no" ;;
 			--no-enroll) WANT_ENROLL="no" ;;
 			-y | --yes) ASSUME_YES="yes" ;;
