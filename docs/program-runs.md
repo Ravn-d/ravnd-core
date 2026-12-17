@@ -3,7 +3,7 @@
 
 ravnd can record each program that starts on a host: who started it, as which user, and the
 full command line. The data comes from the Linux audit system (auditd), which is part of the
-kernel on most systems. Eleven of the built-in rules use it (thirteen in the nightly build).
+kernel on most systems. Thirteen of the built-in rules use it.
 
 The quick way is to add `--programs` to the line that installs the agent, or to run this on a
 host that already has the agent. An agent older than 0.5.0 ignores it; use the steps by hand
