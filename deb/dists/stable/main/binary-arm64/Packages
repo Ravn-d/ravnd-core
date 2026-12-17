@@ -1,0 +1,37 @@
+Package: ravnd-agent
+Architecture: arm64
+Version: 0.5.0
+Priority: optional
+Section: admin
+Maintainer: Ravn-d <packages@ravnd.ai>
+Installed-Size: 6220
+Filename: pool/ravnd-agent_0.5.0_arm64.deb
+Size: 2620202
+MD5sum: d172707cbdc5b9d4a00b12c41588b25d
+SHA1: 74bcb47ab4f2bf7c14f155cf7949b766aabd6390
+SHA256: 6e98b0aeff86f47b156a26d92ae8530aec2c26a6acf456f66066fb8045a32371
+SHA512: 07db540aedd0a7f1ca138f89015096a201356490b006cf59d23c78e0b01be67836cef3d90b4d09aca4c1cac6589e8747c803191d05e84b564f7a75dfaa9cc485
+Homepage: https://github.com/Ravn-d/ravnd-core
+Description: Log agent for a ravnd server.
+ ravnd-agent reads the authentication log or the systemd journal of this
+ machine and sends new lines to your ravnd server over pinned TLS.
+
+Package: ravnd
+Architecture: arm64
+Version: 0.5.0
+Priority: optional
+Section: admin
+Maintainer: Ravn-d <packages@ravnd.ai>
+Installed-Size: 14988
+Filename: pool/ravnd_0.5.0_arm64.deb
+Size: 6170546
+MD5sum: 337fd6e8646de772af6171bec4b79339
+SHA1: bf76c95cb556214d90cc679fa262d0c08cb249ca
+SHA256: 0b09de450122bb60f5f6c98bc892a232ef0f0843dc55267d0a40b30a4350d05c
+SHA512: f4b11623cf1227a36bd8b03ce2af3d758fad4f53234113d564a9d804294c9bea9945491580e545f6bd88520e415af0b898033986dcd5d80544be8b17ce291ae9
+Homepage: https://github.com/Ravn-d/ravnd-core
+Description: Self-hosted security log server.
+ ravnd receives authentication logs from ravnd agents, stores them in
+ SQLite, raises alerts on attacks such as SSH brute force, and lets you
+ search them from the command line or through MCP.
+
